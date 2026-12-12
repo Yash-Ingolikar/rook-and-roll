@@ -3,7 +3,7 @@
  */
 import { useState } from 'react';
 import { Link } from 'react-router';
-import { findKing, type ChessMove, type Color, type Kind, type Square } from '@rook-and-roll/engine';
+import { checkersOf, findKing, squareName, type ChessMove, type ChessState, type Color, type Kind, type Square } from '@rook-and-roll/engine';
 import { evolution, Evolution } from '@rook-and-roll/variants';
 import { Board } from '../components/Board';
 import { Rulebook } from '../components/Rulebook';
@@ -24,6 +24,9 @@ export function EvolutionGame() {
   const checkSquare = status.kind === 'playing' && status.check ? findKing(state.board, state.turn) : null;
   const selectedPiece = selected === null ? null : state.board[selected];
   const dangerSquares = selectedPiece?.kind === 'k' ? Evolution.kingDangerSquares(state, selected!) : [];
+  const inCheckNow = status.kind === 'playing' && !!status.check;
+  const checkers = inCheckNow ? checkersOf(state, Evolution.EVOLUTION_RULES) : [];
+  const movable = inCheckNow ? [...new Set(game.legalMoves.map((m) => m.from))] : [];
 
   const onSquareClick = (s: Square) => {
     if (status.kind !== 'playing' || choice) return;
@@ -75,6 +78,8 @@ export function EvolutionGame() {
             lastMove={game.lastMove}
             checkSquare={checkSquare}
             dangerSquares={dangerSquares}
+            checkers={checkers.map((c) => c.square)}
+            movable={movable}
             onSquareClick={onSquareClick}
           />
         </div>
@@ -88,6 +93,8 @@ export function EvolutionGame() {
           >
             {banner}
           </div>
+
+          {inCheckNow && <CheckInfo state={state} checkers={checkers} movable={movable} />}
 
           {choice && <MoveChoice moves={choice} onChoose={choose} onCancel={() => setChoice(null)} />}
 
@@ -105,6 +112,32 @@ export function EvolutionGame() {
           {showRules && <Rulebook />}
         </aside>
       </div>
+    </div>
+  );
+}
+
+/** Explains a check: who gives it, from where, and which pieces can answer it. */
+function CheckInfo({ state, checkers, movable }: { state: ChessState; checkers: { square: Square; power?: string }[]; movable: Square[] }) {
+  const pieceAt = (s: Square) => Evolution.PIECE_NAMES[state.board[s]!.kind];
+  const who = checkers.map((c) => {
+    const how = c.power ? ` using its ${Evolution.POWER_NAMES[c.power as Evolution.PowerId]}` : '';
+    return `the ${pieceAt(c.square)} on ${squareName(c.square)}${how}`;
+  });
+  const side = state.turn === 'w' ? 'White' : 'Black';
+  return (
+    <div className="rounded-xl border-2 border-red-600 bg-red-50 px-4 py-3 text-sm text-red-900">
+      <p className="font-bold">
+        {side} is in check from {who.join(' and ')}.
+      </p>
+      <p className="mt-1">
+        {checkers.length > 1
+          ? 'Double check: one move has to get out of both checks.'
+          : 'Move the King, capture the checking piece, or block the line if it can be blocked. Jumps and leaps cannot be blocked.'}
+      </p>
+      <p className="mt-1">
+        Pieces that can move:{' '}
+        {movable.map((s) => `${pieceAt(s)} ${squareName(s)}`).join(', ')}. Tap one to see its moves.
+      </p>
     </div>
   );
 }

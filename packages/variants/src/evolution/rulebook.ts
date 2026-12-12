@@ -12,6 +12,19 @@ export interface LevelRule {
 
 export const LEVEL_NAMES: Record<Level, string> = { 1: 'Level 1', 2: 'Level 2', 3: 'Maxed' };
 
+/** Display names of the powers, for the move list and the check message. */
+export const POWER_NAMES: Record<PowerId, string> = {
+  rush: 'rush',
+  retreat: 'retreat',
+  leap: 'leap',
+  step: 'step',
+  'side-step': 'side-step',
+  phase: 'phase',
+  'knight-jump': 'knight jump',
+  return: 'return',
+  dash: 'dash',
+};
+
 export const PIECE_NAMES: Record<Kind, string> = {
   p: 'Pawn',
   n: 'Knight',

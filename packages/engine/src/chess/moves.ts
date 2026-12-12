@@ -26,6 +26,14 @@ export interface ChessRules {
    * King moves and castling. Must not call `isAttacked` with the same rules (that would recurse).
    */
   extraAttacks?(board: Board, target: Square, by: Color): boolean;
+  /** The pieces behind `extraAttacks`, for showing players who gives check. */
+  extraAttackers?(board: Board, target: Square, by: Color): Attacker[];
+}
+
+/** A piece attacking a square: where it stands, and the power it attacks with (none for a normal chess attack). */
+export interface Attacker {
+  square: Square;
+  power?: string;
 }
 
 /** Plain chess. */
@@ -84,6 +92,35 @@ export function standardAttack(board: Board, target: Square, by: Color): boolean
     }
   }
   return false;
+}
+
+/**
+ * Every piece of `by` that attacks `target`, normal chess attacks first, then the variant's.
+ * Slower than `isAttacked`; meant for the UI (showing who gives check).
+ */
+export function attackersOf(board: Board, target: Square, by: Color, rules: ChessRules = STANDARD_RULES): Attacker[] {
+  const out: Attacker[] = [];
+  for (let s = 0; s < 64; s++) {
+    const p = board[s];
+    if (!p || p.color !== by || s === target) continue;
+    // Test this piece alone: a board with only it, plus every other piece as a blocker of either colour.
+    const only = board.map((q, i) => (i === s ? q : q ? { ...q, color: opposite(by) } : null));
+    if (standardAttack(only, target, by)) out.push({ square: s });
+  }
+  const seen = new Set(out.map((a) => a.square));
+  for (const a of rules.extraAttackers?.(board, target, by) ?? []) {
+    if (!seen.has(a.square)) {
+      out.push(a);
+      seen.add(a.square);
+    }
+  }
+  return out;
+}
+
+/** The pieces giving check to the side to move (empty when not in check). */
+export function checkersOf(state: ChessState, rules: ChessRules = STANDARD_RULES): Attacker[] {
+  const k = findKing(state.board, state.turn);
+  return k < 0 ? [] : attackersOf(state.board, k, opposite(state.turn), rules);
 }
 
 export function inCheck(state: ChessState, color: Color = state.turn, rules: ChessRules = STANDARD_RULES): boolean {

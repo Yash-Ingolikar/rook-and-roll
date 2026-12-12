@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   applyChessMove,
+  checkersOf,
   fromFen,
   inCheck,
   isAttacked,
@@ -176,6 +177,15 @@ describe('powers give check', () => {
     // Nxf5 makes the knight Level 2, and its leap from f5 reaches the King on h7.
     const s = play(fromFen('8/7k/8/5p2/3N4/8/8/4K3 w - - 0 1'), { from: sq('d4'), to: sq('f5') });
     expect(evolution.status(s)).toEqual({ kind: 'playing', check: true });
+  });
+
+  it('names the pieces giving check and the power they use', () => {
+    expect(checkersOf(fromFen('8/8/4k3/8/3Q+4/8/8/4K3 b - - 0 1'), EVOLUTION_RULES)).toEqual([{ square: sq('d4'), power: 'knight-jump' }]);
+    // Double check: the Rook on e1 along the file, and the Level 2 Knight on c8 leaping to e8.
+    expect(checkersOf(fromFen('2N+1k3/8/8/8/8/8/8/K3R3 b - - 0 1'), EVOLUTION_RULES)).toEqual([
+      { square: sq('e1') },
+      { square: sq('c8'), power: 'leap' },
+    ]);
   });
 
   it('hit and run may hop back with check', () => {

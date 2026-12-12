@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  checkersOf,
   chessStatus,
   findMove,
   fromFen,
@@ -40,6 +41,12 @@ describe('standard chess', () => {
     let s = newGame();
     for (const [a, b] of [['f2', 'f3'], ['e7', 'e5'], ['g2', 'g4'], ['d8', 'h4']]) s = playChess(s, { from: sq(a), to: sq(b) });
     expect(chessStatus(s)).toEqual({ kind: 'checkmate', winner: 'b' });
+    expect(checkersOf(s)).toEqual([{ square: sq('h4') }]);
+  });
+
+  it('finds no checkers behind a blocker', () => {
+    expect(checkersOf(fromFen('4k3/8/8/8/8/8/4P3/4R1K1 b - - 0 1'))).toEqual([]);
+    expect(checkersOf(fromFen('4k3/8/8/8/8/8/8/4R1K1 b - - 0 1'))).toEqual([{ square: sq('e1') }]);
   });
 
   it('detects stalemate', () => {

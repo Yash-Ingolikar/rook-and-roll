@@ -23,6 +23,7 @@ import {
   pushPawnMove,
   rankOf,
   step,
+  type Attacker,
   type Board,
   type ChessMove,
   type ChessRules,
@@ -150,36 +151,52 @@ function powerMoves(state: ChessState, from: Square, p: Piece, standard: readonl
 export function powerAttacks(board: Board, target: Square, by: Color): boolean {
   for (let s = 0; s < 64; s++) {
     const p = board[s];
-    if (!p || p.color !== by || p.level === 1 || s === target) continue;
-    const df = fileOf(target) - fileOf(s);
-    const dr = rankOf(target) - rankOf(s);
-    const adf = Math.abs(df);
-    const adr = Math.abs(dr);
-    switch (p.kind) {
-      case 'n':
-        if ((adf === 0 || adf === 2) && (adr === 0 || adr === 2)) return true; // leap: exactly 2 in a line
-        if (p.level === 3 && Math.max(adf, adr) === 1) return true; // step
-        break;
-      case 'b':
-        if (adf + adr === 1) return true; // side-step
-        break;
-      case 'r':
-        if ((df === 0 || dr === 0) && phaseHits(board, s, Math.sign(df), Math.sign(dr), target, p.level)) return true;
-        break;
-      case 'q': {
-        if ((adf === 1 && adr === 2) || (adf === 2 && adr === 1)) return true; // knight jump
-        if (p.level === 3) {
-          // Return: any square next to her own King.
-          const k = findKing(board, by);
-          if (k >= 0 && k !== target && Math.max(Math.abs(fileOf(k) - fileOf(target)), Math.abs(rankOf(k) - rankOf(target))) === 1) {
-            return true;
-          }
-        }
-        break;
-      }
-    }
+    if (p && p.color === by && p.level > 1 && s !== target && powerAttackFrom(board, s, p, target)) return true;
   }
   return false;
+}
+
+/** Every levelled-up piece of `by` attacking `target` with a power, and the power it uses. */
+export function powerAttackers(board: Board, target: Square, by: Color): Attacker[] {
+  const out: Attacker[] = [];
+  for (let s = 0; s < 64; s++) {
+    const p = board[s];
+    if (!p || p.color !== by || p.level === 1 || s === target) continue;
+    const power = powerAttackFrom(board, s, p, target);
+    if (power) out.push({ square: s, power });
+  }
+  return out;
+}
+
+/** The power with which the piece `p` on `s` attacks `target`, or null. */
+function powerAttackFrom(board: Board, s: Square, p: Piece, target: Square): PowerId | null {
+  const df = fileOf(target) - fileOf(s);
+  const dr = rankOf(target) - rankOf(s);
+  const adf = Math.abs(df);
+  const adr = Math.abs(dr);
+  switch (p.kind) {
+    case 'n':
+      if ((adf === 0 || adf === 2) && (adr === 0 || adr === 2)) return 'leap'; // exactly 2 in a line
+      if (p.level === 3 && Math.max(adf, adr) === 1) return 'step';
+      return null;
+    case 'b':
+      return adf + adr === 1 ? 'side-step' : null;
+    case 'r':
+      return (df === 0 || dr === 0) && phaseHits(board, s, Math.sign(df), Math.sign(dr), target, p.level) ? 'phase' : null;
+    case 'q': {
+      if ((adf === 1 && adr === 2) || (adf === 2 && adr === 1)) return 'knight-jump';
+      if (p.level === 3) {
+        // Return: any square next to her own King.
+        const k = findKing(board, p.color);
+        if (k >= 0 && k !== target && Math.max(Math.abs(fileOf(k) - fileOf(target)), Math.abs(rankOf(k) - rankOf(target))) === 1) {
+          return 'return';
+        }
+      }
+      return null;
+    }
+    default:
+      return null;
+  }
 }
 
 /** Would a rook on `from` phasing in direction (df, dr) land on `target`? */
@@ -197,6 +214,7 @@ function phaseHits(board: Board, from: Square, df: number, dr: number, target: S
 export const EVOLUTION_RULES: ChessRules = {
   extraMoves: powerMoves,
   extraAttacks: powerAttacks,
+  extraAttackers: powerAttackers,
   // Only a Level 1 pawn gets the two-square first move. (An evolved pawn has captured, so it has left
   // its start rank; a Maxed pawn that retreats onto it again does not get the double step back.)
   canDoubleStep: (p) => p.level === 1,

@@ -19,13 +19,28 @@ export interface BoardProps {
   checkSquare?: Square | null;
   /** Squares the selected King may not step on because they are attacked. */
   dangerSquares?: Square[];
+  /** Squares of the pieces giving check: ringed in red, with an arrow to the King. */
+  checkers?: Square[];
+  /** While in check: the pieces that have a legal move, outlined in green. */
+  movable?: Square[];
   onSquareClick(square: Square): void;
 }
 
 const SIZE = 100;
 const FILES = 'abcdefgh';
 
-export function Board({ state, orientation, selected, hints, lastMove, checkSquare, dangerSquares = [], onSquareClick }: BoardProps) {
+export function Board({
+  state,
+  orientation,
+  selected,
+  hints,
+  lastMove,
+  checkSquare,
+  dangerSquares = [],
+  checkers = [],
+  movable = [],
+  onSquareClick,
+}: BoardProps) {
   const theme = useBoardTheme();
   const showCoordinates = useSettings((s) => s.showCoordinates);
 
@@ -65,6 +80,12 @@ export function Board({ state, orientation, selected, hints, lastMove, checkSqua
             {checkSquare === s && (
               <rect x={x} y={y} width={SIZE} height={SIZE} fill="url(#check-glow)" />
             )}
+            {checkers.includes(s) && (
+              <rect x={x + 4} y={y + 4} width={SIZE - 8} height={SIZE - 8} fill="rgba(220, 38, 38, 0.25)" stroke="#dc2626" strokeWidth={6} rx={6} />
+            )}
+            {movable.includes(s) && selected !== s && (
+              <rect x={x + 4} y={y + 4} width={SIZE - 8} height={SIZE - 8} fill="none" stroke="#16a34a" strokeWidth={5} strokeDasharray="14 8" rx={6} />
+            )}
             {dangerSquares.includes(s) && (
               <g stroke="rgba(200, 30, 30, 0.7)" strokeWidth={6} strokeLinecap="round">
                 <line x1={x + 34} y1={y + 34} x2={x + 66} y2={y + 66} />
@@ -76,6 +97,9 @@ export function Board({ state, orientation, selected, hints, lastMove, checkSqua
       })}
 
       <defs>
+        <marker id="check-arrow" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="4" markerHeight="4" orient="auto">
+          <path d="M0 0L10 5L0 10z" fill="#dc2626" />
+        </marker>
         <radialGradient id="check-glow">
           <stop offset="0%" stopColor="rgba(255, 0, 0, 0.9)" />
           <stop offset="60%" stopColor="rgba(230, 0, 0, 0.5)" />
@@ -119,6 +143,35 @@ export function Board({ state, orientation, selected, hints, lastMove, checkSqua
           </g>
         );
       })}
+
+      {checkSquare != null &&
+        checkers.map((c) => {
+          const a = pos(c);
+          const k = pos(checkSquare);
+          const x1 = a.x + SIZE / 2;
+          const y1 = a.y + SIZE / 2;
+          const dx = k.x - a.x;
+          const dy = k.y - a.y;
+          const len = Math.hypot(dx, dy);
+          // Stop short of the King's centre so the arrowhead sits on the edge of its square.
+          const x2 = x1 + dx * (1 - 38 / len);
+          const y2 = y1 + dy * (1 - 38 / len);
+          return (
+            <line
+              key={`arrow-${c}`}
+              x1={x1}
+              y1={y1}
+              x2={x2}
+              y2={y2}
+              stroke="#dc2626"
+              strokeOpacity={0.8}
+              strokeWidth={12}
+              strokeLinecap="round"
+              markerEnd="url(#check-arrow)"
+              pointerEvents="none"
+            />
+          );
+        })}
 
       {[...hintBySquare.entries()].map(([s, m]) => {
         const { x, y } = pos(s);
