@@ -9,7 +9,7 @@ import { CATALOGUE } from '@rook-and-roll/variants';
 const CARD_STYLE: Record<string, { bg: string; art: () => React.ReactNode }> = {
   evolution: { bg: '#dbeafe', art: EvolutionArt },
   uno: { bg: '#fee2e2', art: UnoArt },
-  monopoly: { bg: '#dcfce7', art: MonopolyArt },
+  territory: { bg: '#dcfce7', art: TerritoryArt },
 };
 
 export function Catalogue() {
@@ -114,7 +114,7 @@ function UnoArt() {
   );
 }
 
-function MonopolyArt() {
+function TerritoryArt() {
   const owned: Record<number, string> = { 9: '#16a34a', 10: '#16a34a', 17: '#16a34a', 13: '#dc2626', 14: '#dc2626', 21: '#dc2626', 22: '#dc2626' };
   return (
     <svg viewBox="0 0 120 120" className="h-28" aria-hidden="true">

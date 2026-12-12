@@ -9,7 +9,7 @@ This page is the short version that lives with the code.
 | Part | Where | Status |
 | --- | --- | --- |
 | Rules engine and `Variant` interface | `packages/engine` | Done |
-| Variant plugins | `packages/variants` | Evolution Chess done; UNO and Monopoly being designed |
+| Variant plugins | `packages/variants` | Evolution Chess done; UNO and Territory Chess being designed |
 | Website (catalogue, 2D board, local play) | `apps/web` | Done for Evolution Chess |
 | Bot (minimax / MCTS in a Web Worker) | `packages/bot` | Next |
 | Online play (Cloudflare Worker + one Durable Object per game) | `apps/server` | Next |
