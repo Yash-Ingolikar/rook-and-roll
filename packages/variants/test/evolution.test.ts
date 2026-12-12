@@ -172,6 +172,12 @@ describe('powers give check', () => {
     expect(m).toMatchObject({ type: 'power', captured: 'p' });
   });
 
+  it('a capture that levels a piece up can give check with its new power at once', () => {
+    // Nxf5 makes the knight Level 2, and its leap from f5 reaches the King on h7.
+    const s = play(fromFen('8/7k/8/5p2/3N4/8/8/4K3 w - - 0 1'), { from: sq('d4'), to: sq('f5') });
+    expect(evolution.status(s)).toEqual({ kind: 'playing', check: true });
+  });
+
   it('hit and run may hop back with check', () => {
     const caps = moves(fromFen('7k/8/8/8/8/2r5/1B*6/K7 w - - 0 1'), 'b2').filter((m) => m.to === sq('c3'));
     expect(caps.map((m) => !!m.hitAndRun).sort()).toEqual([false, true]);

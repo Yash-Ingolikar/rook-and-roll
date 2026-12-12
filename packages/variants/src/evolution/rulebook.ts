@@ -116,7 +116,7 @@ export const PIECE_RULES: Record<Kind, LevelRule[]> = {
 export const BASIC_RULES: string[] = [
   'Evolution Chess is chess. Checkmate wins. Stalemate, threefold repetition, the 50-move rule and insufficient material are draws.',
   "A piece levels up on its own captures: its 1st capture makes it Level 2, its 2nd makes it Maxed. Further captures don't change it.",
-  "Levelling up is permanent, and the new move can be used from that piece's next turn.",
+  "Levelling up is permanent. The piece can make its new move from its next turn, but its new attacks count at once, so the capture that levels it up can give check.",
   'Level 2 squares are tinted blue and Maxed squares purple, so you can see every levelled-up piece at a glance.',
   'New moves can capture, except the pawn rush and retreat. A capture made with a new move counts towards levelling up.',
   'New moves that can capture also give check, so levelled-up pieces add new ways to attack the King. The pawn rush and retreat never capture, so they never give check.',
