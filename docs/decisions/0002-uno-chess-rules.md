@@ -16,7 +16,8 @@ that needed a choice.
 - **Checkmate on a skipped turn.** If a Skip move checkmates, the game ends at once instead of the
   skipper playing on against a mated King. A Skip move that leaves the opponent with no legal move
   but not in check is not a stalemate: the opponent doesn't have to move on a skipped turn. If they
-  still have no move at the start of their next real turn, it is stalemate then.
+  still have no move at the start of their next real turn, it is stalemate then. (Confirmed by Yash,
+  2026-12-12.)
 - **Check ends the turn** unless the other King was already in check when the card started (after a
   Skip or a Reverse). This is decided once per card, so moving the checking piece away and checking
   again later in the same card does not end the turn either.
