@@ -14,6 +14,8 @@ export interface BoardTheme {
   lastMove: string;
   /** Selected piece highlight. */
   selected: string;
+  /** Last move or selection on a levelled-up square, drawn as an outline so the level tint stays visible. */
+  outline: string;
   /** Dots and rings for legal moves. */
   hint: string;
   /** Board frame and coordinates. */
@@ -28,6 +30,7 @@ export const BOARD_THEMES: BoardTheme[] = [
     dark: '#769656',
     lastMove: 'rgba(246, 246, 105, 0.55)',
     selected: 'rgba(246, 246, 105, 0.75)',
+    outline: '#f6f669',
     hint: 'rgba(20, 30, 10, 0.28)',
     frame: '#4b5f3a',
   },
@@ -38,6 +41,7 @@ export const BOARD_THEMES: BoardTheme[] = [
     dark: '#a8784c',
     lastMove: 'rgba(255, 214, 102, 0.5)',
     selected: 'rgba(255, 214, 102, 0.75)',
+    outline: '#ffd666',
     hint: 'rgba(60, 30, 10, 0.3)',
     frame: '#6e4a2c',
   },
@@ -45,8 +49,8 @@ export const BOARD_THEMES: BoardTheme[] = [
 
 /** Square tints that show a piece's level. Level 1 has none. See-through, so light and dark squares still show. */
 export const LEVEL_TINTS: Record<2 | 3, string> = {
-  2: 'rgba(37, 99, 235, 0.42)', // blue
-  3: 'rgba(147, 51, 234, 0.48)', // purple
+  2: 'rgba(37, 99, 235, 0.55)', // blue
+  3: 'rgba(147, 51, 234, 0.6)', // purple
 };
 
 interface Settings {

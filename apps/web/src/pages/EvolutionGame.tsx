@@ -6,7 +6,7 @@ import { Link } from 'react-router';
 import { checkersOf, findKing, squareName, type ChessMove, type ChessState, type Color, type Kind, type Square } from '@rook-and-roll/engine';
 import { evolution, Evolution } from '@rook-and-roll/variants';
 import { Board } from '../components/Board';
-import { Rulebook } from '../components/Rulebook';
+import { RulesDialog } from '../components/Rulebook';
 import { ThemePicker } from '../components/ThemePicker';
 import { useLocalGame } from '../game/useLocalGame';
 
@@ -104,14 +104,15 @@ export function EvolutionGame() {
             </Button>
             <Button onClick={() => setOrientation((o) => (o === 'w' ? 'b' : 'w'))}>Flip board</Button>
             <Button onClick={() => { game.reset(); setSelected(null); setChoice(null); }}>New game</Button>
-            <Button onClick={() => setShowRules((v) => !v)}>{showRules ? 'Hide rules' : 'Rules'}</Button>
+            <Button onClick={() => setShowRules(true)}>How it works</Button>
           </div>
 
           <Legend />
           <MoveList moves={game.moves} />
-          {showRules && <Rulebook />}
         </aside>
       </div>
+
+      <RulesDialog open={showRules} onClose={() => setShowRules(false)} />
     </div>
   );
 }

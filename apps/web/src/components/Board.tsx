@@ -69,14 +69,24 @@ export function Board({
         const light = (fileOf(s) + rankOf(s)) % 2 === 1;
         const piece = state.board[s];
         const isLast = lastMove && (lastMove.from === s || lastMove.to === s);
+        const levelled = !!piece && piece.level > 1;
         return (
           <g key={s} onClick={() => onSquareClick(s)} style={{ cursor: 'pointer' }}>
             <rect x={x} y={y} width={SIZE} height={SIZE} fill={light ? theme.light : theme.dark} />
-            {piece && piece.level > 1 && (
-              <rect x={x} y={y} width={SIZE} height={SIZE} fill={LEVEL_TINTS[piece.level as 2 | 3]} />
+            {levelled ? (
+              <>
+                {/* A levelled-up piece keeps its tint; last move and selection become an outline so they never hide it. */}
+                <rect x={x} y={y} width={SIZE} height={SIZE} fill={LEVEL_TINTS[piece.level as 2 | 3]} />
+                {(isLast || selected === s) && (
+                  <rect x={x + 4} y={y + 4} width={SIZE - 8} height={SIZE - 8} fill="none" stroke={theme.outline} strokeWidth={8} />
+                )}
+              </>
+            ) : (
+              <>
+                {isLast && <rect x={x} y={y} width={SIZE} height={SIZE} fill={theme.lastMove} />}
+                {selected === s && <rect x={x} y={y} width={SIZE} height={SIZE} fill={theme.selected} />}
+              </>
             )}
-            {isLast && <rect x={x} y={y} width={SIZE} height={SIZE} fill={theme.lastMove} />}
-            {selected === s && <rect x={x} y={y} width={SIZE} height={SIZE} fill={theme.selected} />}
             {checkSquare === s && (
               <rect x={x} y={y} width={SIZE} height={SIZE} fill="url(#check-glow)" />
             )}
