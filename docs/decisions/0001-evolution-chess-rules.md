@@ -9,11 +9,12 @@ Changes from PokeChess, agreed with Yash:
 
 - Powers (new moves) can capture. A capture made with a power counts towards levelling up.
   The pawn's rush and retreat never capture, and nothing ever captures a King.
-- Powers still never give check, so checkmate works as in chess. If this changes, powers will also
-  need to count as attacks in `isAttacked`.
+- Powers that can capture also give check, and count for checkmate, King safety and castling
+  (`powerAttacks` in `evolution/rules.ts`). The rook's phase checks through the first piece in its line.
+  The King's dash never gives check, since Kings never give check.
 - A Maxed pawn no longer rushes 3 squares. It keeps the 2-square rush and may step 1 square back,
   never onto its own back rank. An evolved pawn never gets the two-square first move again.
 - Level 2 squares are tinted blue and Maxed squares purple, with a small "2" or "M" badge on the piece
   for colour-blind players.
-
-Open: whether powers should give check (asked in the rules discussion).
+- A lone levelled-up knight or bishop is not a draw by insufficient material, because its powers
+  might deliver mate.

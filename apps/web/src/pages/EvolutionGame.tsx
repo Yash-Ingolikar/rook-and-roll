@@ -3,7 +3,7 @@
  */
 import { useState } from 'react';
 import { Link } from 'react-router';
-import { findKing, inCheck, type ChessMove, type Color, type Kind, type Square } from '@rook-and-roll/engine';
+import { findKing, type ChessMove, type Color, type Kind, type Square } from '@rook-and-roll/engine';
 import { evolution, Evolution } from '@rook-and-roll/variants';
 import { Board } from '../components/Board';
 import { Rulebook } from '../components/Rulebook';
@@ -51,7 +51,7 @@ export function EvolutionGame() {
   let banner: string;
   if (status.kind === 'won') banner = `${status.winner === 'w' ? 'White' : 'Black'} wins by ${status.reason}`;
   else if (status.kind === 'draw') banner = `Draw: ${status.reason}`;
-  else banner = inCheck(state) ? `${turnName} to move, in check` : `${turnName} to move`;
+  else banner = status.check ? `${turnName} to move, in check` : `${turnName} to move`;
 
   return (
     <div className="mx-auto max-w-6xl px-3 py-4 sm:px-6">

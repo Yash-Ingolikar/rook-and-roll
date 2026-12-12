@@ -33,7 +33,9 @@ This page is the short version that lives with the code.
 - `extraMoves`: add moves (Evolution Chess powers).
 - `canDoubleStep`: allow or block a pawn's two-square first move.
 - `afterCapture`: change the capturing piece (levelling up).
-- `isAllowed`: extra legality test after the own-King check (powers never give check).
+- `isAllowed`: extra legality test after the own-King check.
+- `extraAttacks`: extra attack patterns, used for check, checkmate, King safety and castling
+  (Evolution Chess powers give check).
 
 A chess-based variant passes its `ChessRules` and gets move generation, check, checkmate, castling,
 en passant, promotion and draw rules for free.

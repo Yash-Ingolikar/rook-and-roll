@@ -74,7 +74,7 @@ export const evolution: Variant<EvolutionState, EvolutionMove> = {
     tagline: 'Every capture levels a piece up and unlocks a new move.',
     description:
       'Chess where pieces grow stronger. A piece that captures reaches Level 2, and a second capture makes it Maxed. ' +
-      'Each level adds a new way to move, but new moves never give check, so checkmate works just like chess.',
+      'Each level adds a new way to move and attack, and checkmate still wins.',
     availability: 'playable',
     hiddenInformation: false,
   },

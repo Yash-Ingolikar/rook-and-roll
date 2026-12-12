@@ -20,6 +20,12 @@ export interface ChessRules {
    * `after` is the position once the move is played.
    */
   isAllowed?(before: ChessState, after: ChessState, move: ChessMove): boolean;
+  /**
+   * Extra attack patterns: does any piece of `by` attack `target` in a way normal chess doesn't
+   * know about (for example, Evolution Chess powers that can capture)? Used for check, checkmate,
+   * King moves and castling. Must not call `isAttacked` with the same rules (that would recurse).
+   */
+  extraAttacks?(board: Board, target: Square, by: Color): boolean;
 }
 
 /** Plain chess. */
@@ -32,10 +38,14 @@ export const KNIGHT: [number, number][] = [[1, 2], [2, 1], [-1, 2], [-2, 1], [1,
 const PROMOTIONS = ['q', 'r', 'b', 'n'] as const;
 
 /**
- * Is `target` attacked by `by`? Only normal chess capture patterns attack.
- * Variant powers never attack, so they never give check.
+ * Is `target` attacked by `by`? Normal chess capture patterns, plus the variant's `extraAttacks`.
  */
-export function isAttacked(board: Board, target: Square, by: Color): boolean {
+export function isAttacked(board: Board, target: Square, by: Color, rules: ChessRules = STANDARD_RULES): boolean {
+  return standardAttack(board, target, by) || !!rules.extraAttacks?.(board, target, by);
+}
+
+/** Is `target` attacked by `by` using normal chess capture patterns only? */
+export function standardAttack(board: Board, target: Square, by: Color): boolean {
   const pawnDr = by === 'w' ? -1 : 1; // look back towards the attacking pawn
   for (const df of [-1, 1]) {
     const s = step(target, df, pawnDr);
@@ -76,9 +86,9 @@ export function isAttacked(board: Board, target: Square, by: Color): boolean {
   return false;
 }
 
-export function inCheck(state: ChessState, color: Color = state.turn): boolean {
+export function inCheck(state: ChessState, color: Color = state.turn, rules: ChessRules = STANDARD_RULES): boolean {
   const k = findKing(state.board, color);
-  return k >= 0 && isAttacked(state.board, k, opposite(color));
+  return k >= 0 && isAttacked(state.board, k, opposite(color), rules);
 }
 
 /** The fields every move made by `p` from `from` to `to` shares. */
@@ -175,7 +185,7 @@ export function standardMovesFrom(state: ChessState, from: Square, rules: ChessR
       jumps(ALL_DIRS);
       const rights = state.castling;
       const homeRank = p.color === 'w' ? 0 : 7;
-      if (from === sqAt(4, homeRank) && !isAttacked(board, from, enemy)) {
+      if (from === sqAt(4, homeRank) && !isAttacked(board, from, enemy, rules)) {
         const canK = p.color === 'w' ? rights.wk : rights.bk;
         const canQ = p.color === 'w' ? rights.wq : rights.bq;
         const rookOk = (file: number) => {
@@ -185,14 +195,14 @@ export function standardMovesFrom(state: ChessState, from: Square, rules: ChessR
         if (
           canK && rookOk(7) &&
           !board[sqAt(5, homeRank)] && !board[sqAt(6, homeRank)] &&
-          !isAttacked(board, sqAt(5, homeRank), enemy) && !isAttacked(board, sqAt(6, homeRank), enemy)
+          !isAttacked(board, sqAt(5, homeRank), enemy, rules) && !isAttacked(board, sqAt(6, homeRank), enemy, rules)
         ) {
           out.push({ ...moveBase(p, from, sqAt(6, homeRank)), type: 'castle' });
         }
         if (
           canQ && rookOk(0) &&
           !board[sqAt(1, homeRank)] && !board[sqAt(2, homeRank)] && !board[sqAt(3, homeRank)] &&
-          !isAttacked(board, sqAt(3, homeRank), enemy) && !isAttacked(board, sqAt(2, homeRank), enemy)
+          !isAttacked(board, sqAt(3, homeRank), enemy, rules) && !isAttacked(board, sqAt(2, homeRank), enemy, rules)
         ) {
           out.push({ ...moveBase(p, from, sqAt(2, homeRank)), type: 'castle' });
         }
@@ -291,7 +301,7 @@ export function legalMovesFrom(state: ChessState, from: Square, rules: ChessRule
     // The King is never captured: a move onto the enemy King's square is never legal.
     if (m.captured === 'k') return false;
     const next = applyChessMove(state, m, rules);
-    if (inCheck(next, p.color)) return false;
+    if (inCheck(next, p.color, rules)) return false;
     if (rules.isAllowed && !rules.isAllowed(state, next, m)) return false;
     seen.add(key);
     return true;
@@ -334,11 +344,15 @@ export function playChess<S extends ChessState>(state: S, req: MoveRequest, rule
   return applyChessMove(state, m, rules);
 }
 
-/** True when neither side can ever give checkmate. */
+/**
+ * True when neither side can ever give checkmate: bare Kings, or one Level 1 knight or bishop.
+ * (A levelled-up piece has extra attacks and might mate, so it never counts as insufficient. With
+ * nothing left to capture, a Level 1 piece can never level up.)
+ */
 export function insufficientMaterial(board: Board): boolean {
   const pieces = board.filter((p): p is Piece => !!p && p.kind !== 'k');
   if (pieces.length === 0) return true;
-  return pieces.length === 1 && (pieces[0].kind === 'n' || pieces[0].kind === 'b');
+  return pieces.length === 1 && pieces[0].level === 1 && (pieces[0].kind === 'n' || pieces[0].kind === 'b');
 }
 
 /** True when `color` has only its King left (used for "flag against a lone King is a draw"). */
@@ -347,7 +361,7 @@ export function hasOnlyKing(board: Board, color: Color): boolean {
 }
 
 export function chessStatus(state: ChessState, rules: ChessRules = STANDARD_RULES): ChessStatus {
-  const check = inCheck(state);
+  const check = inCheck(state, state.turn, rules);
   if (legalChessMoves(state, rules).length === 0) {
     return check ? { kind: 'checkmate', winner: opposite(state.turn) } : { kind: 'stalemate' };
   }

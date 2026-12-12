@@ -5,14 +5,14 @@
  * Rules as agreed in December 2026:
  * - Powers can capture, except the pawn's rush and retreat. A capture made with a power counts
  *   towards levelling up.
- * - Powers never give check: a power move that would leave the enemy King attacked (directly or by
- *   discovery) is not allowed. Only normal chess moves attack squares, so checkmate works as in chess.
+ * - Powers that can capture also attack, so they give check and count for checkmate, King safety and
+ *   castling (see `powerAttacks`). The King's dash never gives check: Kings never give check.
  * - Nothing ever captures a King.
  */
 import {
   ALL_DIRS,
+  fileOf,
   findKing,
-  inCheck,
   isAttacked,
   KNIGHT,
   legalMovesFrom,
@@ -23,9 +23,11 @@ import {
   pushPawnMove,
   rankOf,
   step,
+  type Board,
   type ChessMove,
   type ChessRules,
   type ChessState,
+  type Color,
   type Piece,
   type Square,
 } from '@rook-and-roll/engine';
@@ -124,7 +126,7 @@ function powerMoves(state: ChessState, from: Square, p: Piece, standard: readonl
       for (const [df, dr] of ALL_DIRS) {
         for (let n = 1; n <= max; n++) {
           const s = step(from, df, dr, n);
-          if (s === null || isAttacked(without, s, enemy)) break;
+          if (s === null || isAttacked(without, s, enemy, EVOLUTION_RULES)) break;
           const t = board[s];
           if (t) {
             if (n >= 2 && t.color === enemy) land(s, 'dash');
@@ -139,14 +141,66 @@ function powerMoves(state: ChessState, from: Square, p: Piece, standard: readonl
   return out;
 }
 
+/**
+ * Does a levelled-up piece of `by` attack `target` with a power? Mirrors the capturing powers in
+ * `powerMoves`: knight leap and step, bishop side-step, rook phase, queen knight jump and return.
+ * Pawn rush and retreat never capture, and the King's dash never gives check, so neither attacks.
+ * (Hit and run captures along the bishop's normal diagonals, which normal chess already covers.)
+ */
+export function powerAttacks(board: Board, target: Square, by: Color): boolean {
+  for (let s = 0; s < 64; s++) {
+    const p = board[s];
+    if (!p || p.color !== by || p.level === 1 || s === target) continue;
+    const df = fileOf(target) - fileOf(s);
+    const dr = rankOf(target) - rankOf(s);
+    const adf = Math.abs(df);
+    const adr = Math.abs(dr);
+    switch (p.kind) {
+      case 'n':
+        if ((adf === 0 || adf === 2) && (adr === 0 || adr === 2)) return true; // leap: exactly 2 in a line
+        if (p.level === 3 && Math.max(adf, adr) === 1) return true; // step
+        break;
+      case 'b':
+        if (adf + adr === 1) return true; // side-step
+        break;
+      case 'r':
+        if ((df === 0 || dr === 0) && phaseHits(board, s, Math.sign(df), Math.sign(dr), target, p.level)) return true;
+        break;
+      case 'q': {
+        if ((adf === 1 && adr === 2) || (adf === 2 && adr === 1)) return true; // knight jump
+        if (p.level === 3) {
+          // Return: any square next to her own King.
+          const k = findKing(board, by);
+          if (k >= 0 && k !== target && Math.max(Math.abs(fileOf(k) - fileOf(target)), Math.abs(rankOf(k) - rankOf(target))) === 1) {
+            return true;
+          }
+        }
+        break;
+      }
+    }
+  }
+  return false;
+}
+
+/** Would a rook on `from` phasing in direction (df, dr) land on `target`? */
+function phaseHits(board: Board, from: Square, df: number, dr: number, target: Square, level: number): boolean {
+  let n = 1;
+  let first = step(from, df, dr, n);
+  while (first !== null && !board[first]) first = step(from, df, dr, ++n);
+  if (first === null) return false;
+  const land1 = step(from, df, dr, n + 1);
+  if (land1 === null) return false;
+  if (land1 === target) return true;
+  return level === 3 && !board[land1] && step(from, df, dr, n + 2) === target;
+}
+
 export const EVOLUTION_RULES: ChessRules = {
   extraMoves: powerMoves,
+  extraAttacks: powerAttacks,
   // Only a Level 1 pawn gets the two-square first move. (An evolved pawn has captured, so it has left
   // its start rank; a Maxed pawn that retreats onto it again does not get the double step back.)
   canDoubleStep: (p) => p.level === 1,
   afterCapture: levelUpOnCapture,
-  // Powers never give check, directly or by discovery. Hit and run counts as a power for this.
-  isAllowed: (_before, after, m) => !((m.type === 'power' || m.hitAndRun) && inCheck(after, opposite(m.color))),
 };
 
 /**
@@ -167,7 +221,7 @@ export function kingDangerSquares(state: ChessState, from: Square): Square[] {
       if (to === null) break;
       const occ = state.board[to];
       if (occ && occ.color === p.color) break;
-      if (!legal.has(to) && isAttacked(without, to, enemy)) out.push(to);
+      if (!legal.has(to) && isAttacked(without, to, enemy, EVOLUTION_RULES)) out.push(to);
       if (occ) break;
     }
   }

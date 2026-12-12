@@ -86,7 +86,7 @@ export const PIECE_RULES: Record<Kind, LevelRule[]> = {
     {
       level: 2,
       power: 'knight-jump',
-      summary: 'Knight jump: may also jump like a knight, and capture where it lands. Knight jumps never give check.',
+      summary: 'Knight jump: may also jump like a knight, and capture where it lands.',
       demo: { fen: 'k7/8/2p5/8/3Q+4/8/8/4K3 w - - 0 1', square: 'd4' },
     },
     {
@@ -101,7 +101,7 @@ export const PIECE_RULES: Record<Kind, LevelRule[]> = {
     {
       level: 2,
       power: 'dash',
-      summary: 'Dash: may move 2 squares in a straight or diagonal line, never through pieces and never through or onto an attacked square. It may capture an undefended piece where it lands.',
+      summary: 'Dash: may move 2 squares in a straight or diagonal line, never through pieces and never through or onto an attacked square. It may capture an undefended piece where it lands. A King never gives check.',
       demo: { fen: '4k3/8/8/8/3K+4/8/8/6r1 w - - 0 1', square: 'd4' },
     },
     {
@@ -119,7 +119,7 @@ export const BASIC_RULES: string[] = [
   "Levelling up is permanent, and the new move can be used from that piece's next turn.",
   'Level 2 squares are tinted blue and Maxed squares purple, so you can see every levelled-up piece at a glance.',
   'New moves can capture, except the pawn rush and retreat. A capture made with a new move counts towards levelling up.',
-  'New moves never give check: a new move that would leave the enemy King attacked (even by discovery) is not allowed. Only normal chess moves give check.',
+  'New moves that can capture also give check, so levelled-up pieces add new ways to attack the King. The pawn rush and retreat never capture, so they never give check.',
   'Chess law still wins: no move may leave your own King in check, and no piece ever captures a King.',
   'A pawn on the last rank promotes to a Queen, Rook, Bishop or Knight, always at Level 1.',
   "Castling and en passant work as in chess. En passant only applies to a pawn's normal 2-square first move.",

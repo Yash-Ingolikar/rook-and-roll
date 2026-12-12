@@ -16,6 +16,7 @@ import {
 import { evolution, Evolution } from '../src';
 
 const { EVOLUTION_RULES, kingDangerSquares, moveText } = Evolution;
+const check = (s: ChessState) => inCheck(s, s.turn, EVOLUTION_RULES);
 const play = (s: ChessState, req: MoveRequest) => playChess(s, req, EVOLUTION_RULES);
 const moves = (s: ChessState, from: string) => legalMovesFrom(s, sq(from), EVOLUTION_RULES);
 const targets = (s: ChessState, from: string, filter: (m: ChessMove) => boolean = () => true) =>
@@ -89,11 +90,12 @@ describe('levelling up', () => {
 });
 
 describe('golden rules (random games)', () => {
-  it('powers never land on their own pieces or the King, pawn powers never capture, and powers never give check', () => {
+  it('powers never land on their own pieces or the King, pawn powers never capture, and no move leaves your own King attacked', () => {
     let seed = 12345;
     const rand = () => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
     let powerMoves = 0;
     let powerCaptures = 0;
+    let powerChecks = 0;
     for (let game = 0; game < 50; game++) {
       let s = evolution.setup({ seed: game });
       for (let ply = 0; ply < 160; ply++) {
@@ -101,7 +103,7 @@ describe('golden rules (random games)', () => {
         if (all.length === 0) break;
         for (const m of all) {
           const next = applyChessMove(s, m, EVOLUTION_RULES);
-          expect(inCheck(next, s.turn)).toBe(false);
+          expect(inCheck(next, s.turn, EVOLUTION_RULES)).toBe(false);
           if (m.type !== 'power') continue;
           powerMoves++;
           const target = s.board[m.to];
@@ -109,7 +111,7 @@ describe('golden rules (random games)', () => {
           expect(target?.kind).not.toBe('k');
           if (m.piece === 'p') expect(m.captured).toBeUndefined();
           if (m.captured) powerCaptures++;
-          expect(inCheck(next, opposite(s.turn))).toBe(false);
+          if (inCheck(next, opposite(s.turn), EVOLUTION_RULES)) powerChecks++;
         }
         const captures = all.filter((m) => m.captured);
         const pool = captures.length && rand() < 0.7 ? captures : all;
@@ -118,12 +120,72 @@ describe('golden rules (random games)', () => {
     }
     expect(powerMoves).toBeGreaterThan(100);
     expect(powerCaptures).toBeGreaterThan(10);
+    expect(powerChecks).toBeGreaterThan(0);
   }, 60_000);
 
-  it("a knight jump square is not attacked, so it never gives check", () => {
-    const s = fromFen('8/8/4k3/8/3Q+4/8/8/4K3 b - - 0 1');
-    expect(inCheck(s)).toBe(false);
-    expect(isAttacked(s.board, sq('e5'), 'w')).toBe(true);
+});
+
+describe('powers give check', () => {
+  it('a Level 2 Queen checks with a knight jump', () => {
+    expect(check(fromFen('8/8/4k3/8/3Q+4/8/8/4K3 b - - 0 1'))).toBe(true);
+    expect(check(fromFen('8/8/4k3/8/3Q4/8/8/4K3 b - - 0 1'))).toBe(false); // Level 1: no
+  });
+
+  it('a Level 2 Knight checks with a leap, a Maxed Knight with a step', () => {
+    expect(check(fromFen('4k3/8/4N+3/8/8/8/8/4K3 b - - 0 1'))).toBe(true);
+    expect(check(fromFen('8/8/4k3/4N*3/8/8/8/4K3 b - - 0 1'))).toBe(true);
+    expect(check(fromFen('8/8/4k3/4N+3/8/8/8/4K3 b - - 0 1'))).toBe(false);
+  });
+
+  it('a Level 2 Bishop checks with a side-step', () => {
+    expect(check(fromFen('8/8/4k3/4B+3/8/8/8/4K3 b - - 0 1'))).toBe(true);
+  });
+
+  it('a Level 2 Rook checks through the first piece in its line', () => {
+    expect(check(fromFen('4k3/4p3/8/8/4R+3/8/8/4K3 b - - 0 1'))).toBe(true);
+    // Maxed lands 1 or 2 past the piece, the longer hop only over an empty square.
+    expect(check(fromFen('4k3/8/4p3/8/4R*3/8/8/4K3 b - - 0 1'))).toBe(true);
+    expect(check(fromFen('4k3/4p3/4p3/8/4R*3/8/8/4K3 b - - 0 1'))).toBe(false);
+  });
+
+  it('the King may not step onto a square a power attacks', () => {
+    // The Level 2 Knight on f6 leaps to f8, h8 and h6.
+    const t = targets(fromFen('8/6k1/5N+2/8/8/8/8/4K3 b - - 0 1'), 'g7');
+    for (const s of ['f8', 'h8', 'h6', 'g8', 'h7']) expect(t).not.toContain(s);
+    expect(isAttacked(fromFen('8/6k1/5N+2/8/8/8/8/4K3 b - - 0 1').board, sq('h8'), 'w', EVOLUTION_RULES)).toBe(true);
+  });
+
+  it('no castling through a square a power attacks', () => {
+    // The black Level 2 Rook on f8 phases through the pawn on f2 onto f1.
+    expect(targets(fromFen('4kr+2/8/8/8/8/8/5P2/4K2R w K - 0 1'), 'e1')).not.toContain('g1');
+  });
+
+  it('a power move may give check, including discovered check', () => {
+    expect(powers(fromFen('rnbqk3/1ppp1pb1/6R*1/pN5p/1r*4nP/1P6/2PPPPP1/2BQKBN1 w - - 0 1'), 'g6')).toContain('g8');
+    // The Level 2 Knight leaps off the a-file and uncovers the Rook's check.
+    expect(powers(fromFen('k7/8/8/8/N+7/8/8/R3K3 w - - 0 1'), 'a4')).toEqual(expect.arrayContaining(['c2', 'c4', 'c6']));
+  });
+
+  it('a power capture may give check', () => {
+    // Taking the pawn on c6 with a knight jump puts the Queen on the a8 King's diagonal.
+    const m = moves(fromFen('k7/8/2p5/8/3Q+4/8/8/4K3 w - - 0 1'), 'd4').find((x) => x.to === sq('c6'))!;
+    expect(m).toMatchObject({ type: 'power', captured: 'p' });
+  });
+
+  it('hit and run may hop back with check', () => {
+    const caps = moves(fromFen('7k/8/8/8/8/2r5/1B*6/K7 w - - 0 1'), 'b2').filter((m) => m.to === sq('c3'));
+    expect(caps.map((m) => !!m.hitAndRun).sort()).toEqual([false, true]);
+  });
+
+  it('checkmate can be delivered by a power', () => {
+    // Smothered mate by a Level 2 Queen's knight jump from f7.
+    const s = fromFen('6rk/5Q+pp/8/8/8/8/8/4K3 b - - 0 1');
+    expect(evolution.status(s)).toEqual({ kind: 'won', winner: 'w', reason: 'checkmate' });
+  });
+
+  it('a lone levelled-up minor piece is not a draw by insufficient material', () => {
+    expect(evolution.status(fromFen('8/8/4k3/8/8/3N+K3/8/8 w - - 0 1')).kind).toBe('playing');
+    expect(evolution.status(fromFen('8/8/4k3/8/8/3NK3/8/8 w - - 0 1'))).toEqual({ kind: 'draw', reason: 'insufficient material' });
   });
 });
 
@@ -163,12 +225,11 @@ describe('Pawn', () => {
     expect(targets(fromFen('4k3/8/3p+4/8/8/8/8/4K3 b - - 0 1'), 'd6')).toEqual(['d4', 'd5']);
   });
 
-  it('a rush to the last rank promotes, but not with check', () => {
+  it('a rush to the last rank promotes, with check allowed', () => {
     const rush = (fen: string) =>
       moves(fromFen(fen), 'b6').filter((m) => m.to === sq('b8')).map((m) => m.promotion).sort();
     expect(rush('8/8/1P+6/7k/8/8/8/4K3 w - - 0 1')).toEqual(['b', 'n', 'q', 'r']);
-    // A Queen or Rook on b8 would check the King on e8, and powers never give check.
-    expect(rush('4k3/8/1P+6/8/8/8/8/4K3 w - - 0 1')).toEqual(['b', 'n']);
+    expect(rush('4k3/8/1P+6/8/8/8/8/4K3 w - - 0 1')).toEqual(['b', 'n', 'q', 'r']);
   });
 });
 
@@ -212,11 +273,6 @@ describe('Bishop', () => {
     expect(caps2.map((m) => !!m.hitAndRun)).toEqual([false]);
   });
 
-  it('may not hop back if that gives check', () => {
-    // Back on b2 the bishop would attack h8 along the long diagonal.
-    const caps = moves(fromFen('7k/8/8/8/8/2r5/1B*6/K7 w - - 0 1'), 'b2').filter((m) => m.to === sq('c3'));
-    expect(caps.map((m) => !!m.hitAndRun)).toEqual([false]);
-  });
 });
 
 describe('Rook', () => {
@@ -254,15 +310,11 @@ describe('Rook', () => {
     expect(s.board[sq('b4')]).toMatchObject({ kind: 'r', level: 2, captures: 1 });
   });
 
-  it('may not land where it would give check', () => {
-    expect(powers(fromFen('rnbqk3/1ppp1pb1/6R*1/pN5p/1r*4nP/1P6/2PPPPP1/2BQKBN1 w - - 0 1'), 'g6')).not.toContain('g8');
-  });
 });
 
 describe('Queen', () => {
-  it('Level 2 also jumps like a knight, but not where that gives check', () => {
-    // c6 holds a pawn the jump could take, but a Queen on c6 would check a8.
-    expect(powers(fromFen('k7/8/2p5/8/3Q+4/8/8/4K3 w - - 0 1'), 'd4')).toEqual(['b3', 'b5', 'c2', 'e2', 'e6', 'f3', 'f5']);
+  it('Level 2 also jumps like a knight', () => {
+    expect(powers(fromFen('k7/8/2p5/8/3Q+4/8/8/4K3 w - - 0 1'), 'd4')).toEqual(['b3', 'b5', 'c2', 'c6', 'e2', 'e6', 'f3', 'f5']);
   });
 
   it('a knight jump may capture', () => {
