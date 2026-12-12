@@ -2,6 +2,8 @@
 
 Chess, with a twist. Rook & Roll is a catalogue of chess variants you can play on one screen, and soon against a bot or online with friends.
 
+Play it at **https://rook-and-roll.ingolikary.workers.dev**.
+
 | Variant | Status |
 | --- | --- |
 | **Evolution Chess**: every capture levels a piece up and unlocks a new move | Playable (two players, one screen) |
@@ -34,8 +36,10 @@ Open http://localhost:5173. Stop the server with `Ctrl+C`.
 
 ## Put it live (Cloudflare Workers, free)
 
-The site runs on Cloudflare Workers, set up in `wrangler.jsonc`. The usual way is to let Cloudflare
-build and deploy from GitHub, so every merge to `main` goes live on its own:
+The site runs on Cloudflare Workers, set up in `wrangler.jsonc`, and is connected to this repository:
+every push to `main` builds and goes live on its own, usually within a minute or two. The build
+shows up as a check on the commit in GitHub. To set this up again, for example in another
+Cloudflare account:
 
 1. In the [Cloudflare dashboard](https://dash.cloudflare.com), open **Workers & Pages** and select
    **Create application**.
