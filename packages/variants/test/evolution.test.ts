@@ -144,9 +144,10 @@ describe('powers give check', () => {
 
   it('a Level 2 Rook checks through the first piece in its line', () => {
     expect(check(fromFen('4k3/4p3/8/8/4R+3/8/8/4K3 b - - 0 1'))).toBe(true);
-    // Maxed lands 1 or 2 past the piece, the longer hop only over an empty square.
+    // Maxed lands 1 or 2 past the piece, whatever is just past it.
     expect(check(fromFen('4k3/8/4p3/8/4R*3/8/8/4K3 b - - 0 1'))).toBe(true);
-    expect(check(fromFen('4k3/4p3/4p3/8/4R*3/8/8/4K3 b - - 0 1'))).toBe(false);
+    expect(check(fromFen('4k3/4p3/4p3/8/4R*3/8/8/4K3 b - - 0 1'))).toBe(true);
+    expect(check(fromFen('4k3/4p3/4p3/8/4R+3/8/8/4K3 b - - 0 1'))).toBe(false);
   });
 
   it('the King may not step onto a square a power attacks', () => {
@@ -301,10 +302,10 @@ describe('Rook', () => {
   });
 
   it('captures an enemy piece on its landing square, never its own', () => {
-    const s = fromFen('4k3/8/8/8/1qbR*4/8/8/4K3 w - - 0 1');
+    const s = fromFen('4k3/8/8/8/1qbR+4/8/8/4K3 w - - 0 1');
     expect(powers(s, 'd4')).toEqual(['b4']);
     expect(moves(s, 'd4').find((m) => m.to === sq('b4'))).toMatchObject({ power: 'phase', captured: 'q' });
-    expect(powers(fromFen('4k3/8/8/8/1NbR*4/8/8/4K3 w - - 0 1'), 'd4')).toEqual([]);
+    expect(powers(fromFen('4k3/8/8/8/1NbR+4/8/8/4K3 w - - 0 1'), 'd4')).toEqual([]);
   });
 
   it('phases through the first piece in a line even when it is far away', () => {
@@ -316,8 +317,13 @@ describe('Rook', () => {
     expect(powers(fromFen('4k3/8/8/8/3R*4/8/8/4K3 w - - 0 1'), 'd4')).toEqual([]);
   });
 
-  it('the 2-square landing needs the square just past the piece to be empty', () => {
-    expect(powers(fromFen('4k3/8/8/8/PPR*5/8/8/4K3 w - - 0 1'), 'c4')).toEqual([]);
+  it('Maxed may land 2 past the piece even when the square just past it is occupied', () => {
+    // Pawn c4 is the first piece. b4 holds an enemy knight (capture) and a4 is empty.
+    expect(powers(fromFen('4k3/8/8/8/1nPR*4/8/8/4K3 w - - 0 1'), 'd4')).toEqual(['a4', 'b4']);
+    // b4 holds an own knight: no landing there, but the hop to a4 still works.
+    expect(powers(fromFen('4k3/8/8/8/1NPR*4/8/8/4K3 w - - 0 1'), 'd4')).toEqual(['a4']);
+    // Level 2 only lands 1 past.
+    expect(powers(fromFen('4k3/8/8/8/1nPR+4/8/8/4K3 w - - 0 1'), 'd4')).toEqual(['b4']);
   });
 
   it('the piece it passes through stays on the board', () => {

@@ -96,8 +96,8 @@ function powerMoves(state: ChessState, from: Square, p: Piece, standard: readonl
     }
     case 'r': {
       // Phase: slide up to the first piece in a line (any piece, either colour, any distance), pass
-      // through it and land just past it. Maxed may land 1 or 2 past it; the longer hop needs the
-      // square just past the piece to be empty. The landing square may hold an enemy piece to capture.
+      // through it and land just past it. Maxed may also land 2 past it, whatever stands on the square
+      // just past it. A landing square may hold an enemy piece to capture, never an own piece.
       for (const [df, dr] of ORTHO) {
         let n = 1;
         let first = step(from, df, dr, n);
@@ -105,7 +105,7 @@ function powerMoves(state: ChessState, from: Square, p: Piece, standard: readonl
         if (first === null) continue;
         const land1 = step(from, df, dr, n + 1);
         land(land1, 'phase');
-        if (p.level === 3 && land1 !== null && !board[land1]) land(step(from, df, dr, n + 2), 'phase');
+        if (p.level === 3 && land1 !== null) land(step(from, df, dr, n + 2), 'phase');
       }
       break;
     }
@@ -208,7 +208,7 @@ function phaseHits(board: Board, from: Square, df: number, dr: number, target: S
   const land1 = step(from, df, dr, n + 1);
   if (land1 === null) return false;
   if (land1 === target) return true;
-  return level === 3 && !board[land1] && step(from, df, dr, n + 2) === target;
+  return level === 3 && step(from, df, dr, n + 2) === target;
 }
 
 export const EVOLUTION_RULES: ChessRules = {

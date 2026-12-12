@@ -90,7 +90,7 @@ export const PIECE_RULES: Record<Kind, LevelRule[]> = {
     {
       level: 3,
       power: 'phase',
-      summary: 'Phases through the first piece in a line and may land 1 or 2 squares past it. The longer hop needs the square just past the piece to be empty.',
+      summary: 'Phases through the first piece in a line and may land 1 or 2 squares past it, even when the square just past it is occupied.',
       demo: { fen: '4k3/8/3p4/8/1n1R*2P1/8/3B4/4K3 w - - 0 1', square: 'd4' },
     },
   ],
