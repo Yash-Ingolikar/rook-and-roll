@@ -1,7 +1,7 @@
 /**
  * The Variant plugin interface.
  *
- * Every game mode on the site (Evolution Chess, UNO Chess, Monopoly Chess, ...) is one object that
+ * Every game mode on the site (Evolution Chess, UNO Chess, Territory Chess, ...) is one object that
  * implements `Variant`. The web app, the bot and the online game server only ever talk to this
  * interface, so adding a mode never means changing them.
  *
