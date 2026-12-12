@@ -13,7 +13,9 @@
    cases, plus a random-games test that checks the rules can never break (see the Evolution tests).
 6. Add a game page in `apps/web/src/pages/` and a route in `apps/web/src/main.tsx`, and give the
    catalogue card a colour and picture in `apps/web/src/pages/Catalogue.tsx`. Reuse the shared
-   pieces in `apps/web/src/components/game/` (page frame, check panel, resign or draw dialog) and
-   `useChessInput` for tap-to-move, so every mode looks and behaves the same.
+   pieces in `apps/web/src/components/game/` (page frame, check panel, Resign and Offer draw
+   dialogs, the choice pop-up over the board), `useChessInput` for tap-to-move, and
+   `useGameSounds` from `apps/web/src/game/sounds.ts` (with `chessMoveSounds` for chess moves), so
+   every mode looks, sounds and behaves the same.
 7. Write the rulebook text next to the rules, like `evolution/rulebook.ts`, so the rules screen
    and the code never disagree.

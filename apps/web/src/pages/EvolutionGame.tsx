@@ -5,9 +5,11 @@ import { useState } from 'react';
 import { checkersOf, findKing, type Color } from '@rook-and-roll/engine';
 import { evolution, Evolution } from '@rook-and-roll/variants';
 import { Board } from '../components/Board';
-import { EndGameDialog } from '../components/game/EndGameDialog';
-import { CheckPanel, Controls, describeAttackers, GameShell, MoveChoice, MoveList, movableText, resultText, StatusBanner } from '../components/game/ui';
+import { ChoiceOverlay } from '../components/game/ChoiceOverlay';
+import { DrawDialog, ResignDialog } from '../components/game/EndGameDialog';
+import { CheckPanel, Controls, describeAttackers, GameShell, MoveList, movableText, resultText, StatusBanner } from '../components/game/ui';
 import { EvolutionRules } from '../components/rules/EvolutionRules';
+import { chessMoveSounds, useGameSounds } from '../game/sounds';
 import { useChessInput } from '../game/useChessInput';
 import { useLocalGame } from '../game/useLocalGame';
 
@@ -19,7 +21,12 @@ export function EvolutionGame() {
   const input = useChessInput({ state, legal: game.legalMoves, play: game.play });
   const [orientation, setOrientation] = useState<Color>('w');
   const [showRules, setShowRules] = useState(false);
-  const [showEnd, setShowEnd] = useState(false);
+  const [dialog, setDialog] = useState<'resign' | 'draw' | null>(null);
+
+  useGameSounds(game.history, status, (before, after, move) => {
+    const s = evolution.status(after);
+    return chessMoveSounds(before.board, after.board, move, s.kind === 'playing' && !!s.check);
+  });
 
   const inCheck = status.kind === 'playing' && !!status.check;
   const checkSquare = inCheck ? findKing(state.board, state.turn) : null;
@@ -48,6 +55,7 @@ export function EvolutionGame() {
           onSquareClick={input.onSquareClick}
         />
       }
+      overlay={input.choice && <ChoiceOverlay moves={input.choice} onChoose={input.choose} onCancel={input.cancelChoice} />}
     >
       <StatusBanner status={status}>{banner}</StatusBanner>
 
@@ -64,14 +72,13 @@ export function EvolutionGame() {
         </CheckPanel>
       )}
 
-      {input.choice && <MoveChoice moves={input.choice} onChoose={input.choose} onCancel={input.cancelChoice} />}
-
       <Controls
         game={game}
         clear={input.clear}
         flip={() => setOrientation((o) => (o === 'w' ? 'b' : 'w'))}
         openRules={() => setShowRules(true)}
-        openEnd={() => setShowEnd(true)}
+        openResign={() => setDialog('resign')}
+        openDraw={() => setDialog('draw')}
       />
 
       <div className="flex flex-wrap gap-x-4 gap-y-1 rounded-xl bg-white px-4 py-3 text-sm text-stone-600 shadow-sm">
@@ -89,7 +96,8 @@ export function EvolutionGame() {
       <MoveList moves={game.moves.map(evolution.moveText)} empty="No moves yet. White starts." />
 
       <EvolutionRules open={showRules} onClose={() => setShowRules(false)} />
-      <EndGameDialog open={showEnd} onClose={() => setShowEnd(false)} names={NAMES} onEnd={game.end} />
+      <ResignDialog open={dialog === 'resign'} onClose={() => setDialog(null)} player={state.turn} names={NAMES} onEnd={game.end} />
+      <DrawDialog open={dialog === 'draw'} onClose={() => setDialog(null)} player={state.turn} names={NAMES} onEnd={game.end} />
     </GameShell>
   );
 }

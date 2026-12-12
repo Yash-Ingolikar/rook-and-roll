@@ -1,0 +1,135 @@
+/**
+ * Sound effects, made in the browser with the Web Audio API. Nothing is downloaded and there are no
+ * audio files to license. Sounds only play when the player has sound turned on in Settings.
+ */
+import { useEffect, useRef } from 'react';
+import type { Board, ChessMove, VariantStatus } from '@rook-and-roll/engine';
+import { useSettings } from '../settings';
+import type { HistoryEntry } from './useLocalGame';
+
+export type SoundName = 'move' | 'capture' | 'check' | 'evolve' | 'end' | 'card' | 'reverse';
+
+let ctx: AudioContext | null = null;
+
+/** Browsers only allow audio after a tap or click; every sound here follows one. */
+function audio(): AudioContext | null {
+  if (typeof window === 'undefined' || !('AudioContext' in window)) return null;
+  ctx ??= new AudioContext();
+  if (ctx.state === 'suspended') void ctx.resume();
+  return ctx;
+}
+
+/** A short burst of filtered noise: the body of a wooden click or a card flick. */
+function noise(a: AudioContext, at: number, dur: number, filter: BiquadFilterType, freq: number, gain: number, sweepTo?: number) {
+  const buffer = a.createBuffer(1, Math.ceil(a.sampleRate * dur), a.sampleRate);
+  const data = buffer.getChannelData(0);
+  for (let i = 0; i < data.length; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / data.length) ** 2;
+  const src = a.createBufferSource();
+  src.buffer = buffer;
+  const f = a.createBiquadFilter();
+  f.type = filter;
+  f.frequency.setValueAtTime(freq, at);
+  if (sweepTo) f.frequency.exponentialRampToValueAtTime(sweepTo, at + dur);
+  const g = a.createGain();
+  g.gain.setValueAtTime(gain, at);
+  src.connect(f).connect(g).connect(a.destination);
+  src.start(at);
+}
+
+/** A plain tone with a quick attack and a smooth fade. */
+function tone(a: AudioContext, at: number, freq: number, dur: number, gain: number, type: OscillatorType = 'sine') {
+  const o = a.createOscillator();
+  o.type = type;
+  o.frequency.setValueAtTime(freq, at);
+  const g = a.createGain();
+  g.gain.setValueAtTime(0, at);
+  g.gain.linearRampToValueAtTime(gain, at + 0.008);
+  g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+  o.connect(g).connect(a.destination);
+  o.start(at);
+  o.stop(at + dur + 0.02);
+}
+
+const RECIPES: Record<SoundName, (a: AudioContext, t: number) => void> = {
+  // A wooden "tock".
+  move: (a, t) => {
+    noise(a, t, 0.05, 'bandpass', 1600, 0.9);
+    tone(a, t, 190, 0.08, 0.25);
+  },
+  // Two knocks: the piece lands and the captured one is knocked off.
+  capture: (a, t) => {
+    noise(a, t, 0.05, 'bandpass', 2300, 1);
+    tone(a, t, 150, 0.09, 0.3);
+    noise(a, t + 0.06, 0.04, 'bandpass', 1300, 0.6);
+  },
+  // Two rising notes, clear but not alarming.
+  check: (a, t) => {
+    tone(a, t, 740, 0.12, 0.18, 'triangle');
+    tone(a, t + 0.11, 988, 0.18, 0.18, 'triangle');
+  },
+  // A quick rising arpeggio with a shimmer on top: the piece levels up.
+  evolve: (a, t) => {
+    [523, 659, 784, 1047].forEach((f, i) => tone(a, t + i * 0.06, f, 0.22, 0.12));
+    tone(a, t + 0.24, 2093, 0.35, 0.05);
+  },
+  // A soft major chord.
+  end: (a, t) => {
+    [392, 494, 587, 784].forEach((f) => tone(a, t, f, 0.9, 0.07, 'triangle'));
+  },
+  // A card flicked off the pile.
+  card: (a, t) => noise(a, t, 0.07, 'highpass', 2800, 0.5),
+  // A whoosh that sweeps up: the armies swap.
+  reverse: (a, t) => noise(a, t, 0.32, 'bandpass', 300, 0.9, 2400),
+};
+
+/** Plays sounds one after another, if sound is on. */
+export function playSounds(names: SoundName[]) {
+  if (!useSettings.getState().sound || names.length === 0) return;
+  const a = audio();
+  if (!a) return;
+  names.forEach((n, i) => RECIPES[n](a, a.currentTime + 0.01 + i * 0.2));
+}
+
+/**
+ * Plays the right sounds as a game goes on: `pick` says which sounds a move makes; the end of the
+ * game (by the rules, a resignation or an agreed draw) plays the end chord after it. Undo and New
+ * game are silent.
+ */
+export function useGameSounds<State, Move>(
+  history: HistoryEntry<State, Move>[],
+  status: VariantStatus,
+  pick: (before: State, after: State, move: Move) => SoundName[],
+) {
+  const length = useRef(history.length);
+  const statusKind = useRef(status.kind);
+  useEffect(() => {
+    const grew = history.length === length.current + 1;
+    const ended = status.kind !== 'playing' && statusKind.current === 'playing';
+    length.current = history.length;
+    statusKind.current = status.kind;
+    const sounds: SoundName[] = [];
+    if (grew) {
+      const entry = history[history.length - 1];
+      // The move's own sound first; a check that ends the game is said by the end chord instead.
+      const made = pick(history[history.length - 2].state, entry.state, entry.move as Move);
+      sounds.push(...(ended ? made.filter((n) => n !== 'check') : made));
+    }
+    if (ended) sounds.push('end');
+    playSounds(sounds);
+    // `pick` is a plain function from the page; only new history entries and status changes matter.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [history, status.kind]);
+}
+
+/**
+ * The sounds of one chess move: a capture knocks, a plain move tocks; a piece that levels up adds
+ * the level-up chime, and a check adds the check notes.
+ */
+export function chessMoveSounds(before: Board, after: Board, move: ChessMove, check: boolean): SoundName[] {
+  const sounds: SoundName[] = [move.captured ? 'capture' : 'move'];
+  const id = before[move.from]?.id;
+  const now = after.find((p) => p?.id === id);
+  if (now && now.level > move.level) sounds.push('evolve');
+  if (check) sounds.push('check');
+  return sounds;
+}

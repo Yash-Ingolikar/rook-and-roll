@@ -4,6 +4,7 @@
  * It only draws and reports clicks: the game page decides what a click means. A 3D board can
  * replace it later by taking the same props.
  */
+import { useEffect, useRef } from 'react';
 import { fileOf, rankOf, sqAt, type ChessMove, type ChessState, type Color, type Square } from '@rook-and-roll/engine';
 import { LEVEL_TINTS, useBoardTheme, useSettings } from '../settings';
 import { Flag } from './game/Flag';
@@ -53,6 +54,14 @@ export function Board({
 }: BoardProps) {
   const theme = useBoardTheme();
   const showCoordinates = useSettings((s) => s.showCoordinates);
+  const animations = useSettings((s) => s.animations);
+  // Pieces slide to their new square. Not when the board flips: every piece would fly across at once.
+  const lastOrientation = useRef(orientation);
+  const flipped = lastOrientation.current !== orientation;
+  useEffect(() => {
+    lastOrientation.current = orientation;
+  }, [orientation]);
+  const slide = animations && !flipped ? 'transform 170ms ease-out' : 'none';
 
   // Screen position of a square, honouring orientation.
   const pos = (s: Square) => {
@@ -149,24 +158,27 @@ export function Board({
           );
         })}
 
-      {squares.map((s) => {
-        const piece = state.board[s];
-        if (!piece) return null;
-        const { x, y } = pos(s);
-        return (
-          <g key={piece.id} pointerEvents="none">
-            <image href={`/pieces/${piece.color}${piece.kind}.svg`} x={x + 4} y={y + 4} width={92} height={92} />
-            {piece.level > 1 && (
-              <g>
-                <circle cx={x + 84} cy={y + 16} r={13} fill={piece.level === 3 ? '#7e22ce' : '#1d4ed8'} stroke="#fff" strokeWidth={2.5} />
-                <text x={x + 84} y={y + 21.5} textAnchor="middle" fontSize={15} fontWeight={800} fill="#fff">
-                  {piece.level === 3 ? 'M' : '2'}
-                </text>
-              </g>
-            )}
-          </g>
-        );
-      })}
+      {/* Pieces in a fixed order (by id), so a move never reorders the DOM, which would cancel the slide. */}
+      {squares
+        .flatMap((s) => (state.board[s] ? [{ s, piece: state.board[s]! }] : []))
+        .sort((a, b) => (a.piece.id < b.piece.id ? -1 : 1))
+        .map(({ s, piece }) => {
+          const { x, y } = pos(s);
+          return (
+            // Keyed by the piece, positioned by a CSS transform, so a move slides the same element.
+            <g key={piece.id} pointerEvents="none" style={{ transform: `translate(${x}px, ${y}px)`, transition: slide }}>
+              <image href={`/pieces/${piece.color}${piece.kind}.svg`} x={4} y={4} width={92} height={92} />
+              {piece.level > 1 && (
+                <g>
+                  <circle cx={84} cy={16} r={13} fill={piece.level === 3 ? '#7e22ce' : '#1d4ed8'} stroke="#fff" strokeWidth={2.5} />
+                  <text x={84} y={21.5} textAnchor="middle" fontSize={15} fontWeight={800} fill="#fff">
+                    {piece.level === 3 ? 'M' : '2'}
+                  </text>
+                </g>
+              )}
+            </g>
+          );
+        })}
 
       {checkSquare != null &&
         checkers.map((c) => {

@@ -6,10 +6,12 @@ import { useMemo, useState } from 'react';
 import { attackersOf, findKing, inCheck, opposite, type ChessMove, type Color } from '@rook-and-roll/engine';
 import { uno, Uno } from '@rook-and-roll/variants';
 import { Board } from '../components/Board';
-import { EndGameDialog } from '../components/game/EndGameDialog';
-import { CheckPanel, Controls, describeAttackers, GameShell, MoveChoice, movableText, resultText, StatusBanner } from '../components/game/ui';
+import { ChoiceOverlay } from '../components/game/ChoiceOverlay';
+import { DrawDialog, ResignDialog } from '../components/game/EndGameDialog';
+import { CheckPanel, Controls, describeAttackers, GameShell, movableText, resultText, StatusBanner } from '../components/game/ui';
 import { UnoRules } from '../components/rules/UnoRules';
 import { CARD_COLORS, UnoCard } from '../components/uno/UnoCard';
+import { chessMoveSounds, useGameSounds, type SoundName } from '../game/sounds';
 import { useChessInput } from '../game/useChessInput';
 import { useLocalGame, type HistoryEntry } from '../game/useLocalGame';
 
@@ -32,9 +34,14 @@ export function UnoGame() {
     [game.legalMoves],
   );
   const input = useChessInput({ state: chess, legal: chessMoves, play: (move: ChessMove) => game.play({ type: 'chess', move }) });
-  const [orientation, setOrientation] = useState<Color>('w');
+  // Player 1 sits at the bottom. A Reverse hands Player 1 the other army, so the board turns with
+  // it: each player's own army always faces them. Flip board turns it on top of that.
+  const [flipped, setFlipped] = useState(false);
+  const orientation: Color = state.swapped !== flipped ? 'b' : 'w';
   const [showRules, setShowRules] = useState(false);
-  const [showEnd, setShowEnd] = useState(false);
+  const [dialog, setDialog] = useState<'resign' | 'draw' | null>(null);
+
+  useGameSounds(history, status, unoSounds);
 
   // At most one King is ever in check: the army to move's, or (after a Skip or Reverse) the other's.
   const checkedArmy: Color | null = inCheck(chess, chess.turn) ? chess.turn : inCheck(chess, opposite(chess.turn)) ? opposite(chess.turn) : null;
@@ -69,6 +76,7 @@ export function UnoGame() {
           onSquareClick={input.onSquareClick}
         />
       }
+      overlay={input.choice && <ChoiceOverlay moves={input.choice} onChoose={input.choose} onCancel={input.cancelChoice} />}
     >
       <StatusBanner status={status}>{banner}</StatusBanner>
 
@@ -96,20 +104,20 @@ export function UnoGame() {
         </CheckPanel>
       )}
 
-      {input.choice && <MoveChoice moves={input.choice} onChoose={input.choose} onCancel={input.cancelChoice} />}
-
       <Controls
         game={game}
         clear={input.clear}
-        flip={() => setOrientation((o) => (o === 'w' ? 'b' : 'w'))}
+        flip={() => setFlipped((f) => !f)}
         openRules={() => setShowRules(true)}
-        openEnd={() => setShowEnd(true)}
+        openResign={() => setDialog('resign')}
+        openDraw={() => setDialog('draw')}
       />
 
       <TurnLog history={history} />
 
       <UnoRules open={showRules} onClose={() => setShowRules(false)} />
-      <EndGameDialog open={showEnd} onClose={() => setShowEnd(false)} names={PLAYER} onEnd={game.end} />
+      <ResignDialog open={dialog === 'resign'} onClose={() => setDialog(null)} player={seat} names={PLAYER} onEnd={game.end} />
+      <DrawDialog open={dialog === 'draw'} onClose={() => setDialog(null)} player={seat} names={PLAYER} onEnd={game.end} />
     </GameShell>
   );
 }
@@ -275,7 +283,7 @@ function Notices({ state, justReversed, playing }: { state: State; justReversed:
   if (!playing) return null;
   const notes: string[] = [];
   const seat = Uno.playerToAct(state);
-  if (justReversed) notes.push(`Reverse: ${PLAYER[seat]} now moves ${ARMY[state.chess.turn]} and draws again.`);
+  if (justReversed) notes.push(`Reverse: ${PLAYER[seat]} now moves ${ARMY[state.chess.turn]} and draws again. The board turned with the armies.`);
   if (state.skipped && state.phase.kind === 'draw') notes.push(`${PLAYER[state.skipped]}'s turn was skipped. ${PLAYER[seat]} draws again.`);
   if (state.phase.kind === 'move' && state.phase.total > 1 && state.phase.left > 1) {
     notes.push(
@@ -294,6 +302,19 @@ function Notices({ state, justReversed, playing }: { state: State; justReversed:
       ))}
     </ul>
   );
+}
+
+/** Cards flick; a Reverse whooshes as the armies swap; chess moves sound as in the other modes. */
+function unoSounds(before: State, after: State, move: Move): SoundName[] {
+  const sounds: SoundName[] = [];
+  if (move.type === 'chess') {
+    const gaveCheck = inCheck(after.chess, opposite(move.move.color));
+    sounds.push(...chessMoveSounds(before.chess.board, after.chess.board, move.move, gaveCheck));
+  } else {
+    sounds.push('card');
+  }
+  if (after.swapped !== before.swapped) sounds.push('reverse');
+  return sounds;
 }
 
 function lastChessMove(history: HistoryEntry<State, Move>[]): ChessMove | null {

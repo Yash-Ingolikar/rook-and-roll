@@ -65,17 +65,31 @@ export const TERRITORY_TINTS: Record<'w' | 'b', string> = {
 interface Settings {
   boardTheme: string;
   showCoordinates: boolean;
+  /** Sound effects for moves, captures, check, level-ups and cards. */
+  sound: boolean;
+  /** Pieces slide to their new square instead of jumping. */
+  animations: boolean;
   setBoardTheme(id: string): void;
   setShowCoordinates(on: boolean): void;
+  setSound(on: boolean): void;
+  setAnimations(on: boolean): void;
 }
+
+/** Players who asked their device for less motion start with animations off. */
+const prefersReducedMotion =
+  typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
 export const useSettings = create<Settings>()(
   persist(
     (set) => ({
       boardTheme: 'green',
       showCoordinates: true,
+      sound: true,
+      animations: !prefersReducedMotion,
       setBoardTheme: (boardTheme) => set({ boardTheme }),
       setShowCoordinates: (showCoordinates) => set({ showCoordinates }),
+      setSound: (sound) => set({ sound }),
+      setAnimations: (animations) => set({ animations }),
     }),
     { name: 'rook-and-roll-settings' },
   ),

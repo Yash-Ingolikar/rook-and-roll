@@ -127,7 +127,7 @@ export const PIECE_RULES: Record<Kind, LevelRule[]> = {
 };
 
 export const BASIC_RULES: string[] = [
-  'Evolution Chess is chess. Checkmate wins. Stalemate, threefold repetition, the 50-move rule and insufficient material are draws.',
+  'Evolution Chess is chess, but pieces evolve after capturing to gain extra powers. Checkmate wins. Stalemate, threefold repetition, the 50-move rule and insufficient material are draws.',
   "A piece levels up on its own captures: its 1st capture makes it Level 2, its 2nd makes it Maxed. Further captures don't change it.",
   "Levelling up is permanent. The piece can make its new move from its next turn, but its new attacks count at once, so the capture that levels it up can give check.",
   'Level 2 squares are tinted blue and Maxed squares purple, so you can see every levelled-up piece at a glance.',

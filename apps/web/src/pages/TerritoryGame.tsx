@@ -5,9 +5,11 @@ import { useMemo, useState } from 'react';
 import { checkersOf, findKing, type Color } from '@rook-and-roll/engine';
 import { territory, Territory } from '@rook-and-roll/variants';
 import { Board } from '../components/Board';
-import { EndGameDialog } from '../components/game/EndGameDialog';
-import { CheckPanel, Controls, describeAttackers, GameShell, MoveChoice, MoveList, movableText, resultText, StatusBanner } from '../components/game/ui';
+import { ChoiceOverlay } from '../components/game/ChoiceOverlay';
+import { DrawDialog, ResignDialog } from '../components/game/EndGameDialog';
+import { CheckPanel, Controls, describeAttackers, GameShell, MoveList, movableText, resultText, StatusBanner } from '../components/game/ui';
 import { TerritoryRules } from '../components/rules/TerritoryRules';
+import { chessMoveSounds, useGameSounds } from '../game/sounds';
 import { useChessInput } from '../game/useChessInput';
 import { useLocalGame } from '../game/useLocalGame';
 import { TERRITORY_TINTS } from '../settings';
@@ -20,7 +22,12 @@ export function TerritoryGame() {
   const input = useChessInput({ state, legal: game.legalMoves, play: game.play });
   const [orientation, setOrientation] = useState<Color>('w');
   const [showRules, setShowRules] = useState(false);
-  const [showEnd, setShowEnd] = useState(false);
+  const [dialog, setDialog] = useState<'resign' | 'draw' | null>(null);
+
+  useGameSounds(game.history, status, (before, after, move) => {
+    const s = territory.status(after);
+    return chessMoveSounds(before.board, after.board, move, s.kind === 'playing' && !!s.check);
+  });
 
   const inCheck = status.kind === 'playing' && !!status.check;
   const checkers = inCheck ? checkersOf(state) : [];
@@ -29,6 +36,12 @@ export function TerritoryGame() {
 
   // Squares the selected piece would claim, so the hint says what a move is worth.
   const claims = input.hints.filter((m) => state.owner[m.to] === null).length;
+  const hint =
+    input.selected === null || status.kind !== 'playing'
+      ? null
+      : claims === 0
+        ? 'None of these moves claims a new square.'
+        : `${claims} of ${input.hints.length} moves land on a free square and claim it.`;
 
   const banner =
     status.kind === 'playing' ? `${NAMES[state.turn]} to move${inCheck ? ', in check' : ''}` : resultText(status, NAMES);
@@ -52,18 +65,11 @@ export function TerritoryGame() {
           onSquareClick={input.onSquareClick}
         />
       }
+      overlay={input.choice && <ChoiceOverlay moves={input.choice} onChoose={input.choose} onCancel={input.cancelChoice} />}
     >
       <StatusBanner status={status}>{banner}</StatusBanner>
 
-      <ScoreBar state={state} />
-
-      {input.selected !== null && status.kind === 'playing' && (
-        <p className="rounded-xl bg-white px-4 py-2.5 text-sm text-stone-600 shadow-sm">
-          {claims === 0
-            ? 'None of these moves claims a new square.'
-            : `${claims} of ${input.hints.length} moves land on a free square and claim it.`}
-        </p>
-      )}
+      <ScoreBar state={state} hint={hint} />
 
       {inCheck && (
         <CheckPanel heading={`${NAMES[state.turn]} is in check from ${describeAttackers(state.board, checkers)}.`}>
@@ -72,20 +78,20 @@ export function TerritoryGame() {
         </CheckPanel>
       )}
 
-      {input.choice && <MoveChoice moves={input.choice} onChoose={input.choose} onCancel={input.cancelChoice} />}
-
       <Controls
         game={game}
         clear={input.clear}
         flip={() => setOrientation((o) => (o === 'w' ? 'b' : 'w'))}
         openRules={() => setShowRules(true)}
-        openEnd={() => setShowEnd(true)}
+        openResign={() => setDialog('resign')}
+        openDraw={() => setDialog('draw')}
       />
 
       <MoveList moves={game.moves.map(territory.moveText)} empty="No moves yet. White starts, and no square is owned." />
 
       <TerritoryRules open={showRules} onClose={() => setShowRules(false)} />
-      <EndGameDialog open={showEnd} onClose={() => setShowEnd(false)} names={NAMES} onEnd={game.end} />
+      <ResignDialog open={dialog === 'resign'} onClose={() => setDialog(null)} player={state.turn} names={NAMES} onEnd={game.end} />
+      <DrawDialog open={dialog === 'draw'} onClose={() => setDialog(null)} player={state.turn} names={NAMES} onEnd={game.end} />
     </GameShell>
   );
 }
@@ -93,8 +99,11 @@ export function TerritoryGame() {
 /**
  * Tug of war: White's squares fill from the left, Black's from the right, free squares in the
  * middle. The notch marks 33, the winning line: whoever's bar reaches it wins.
+ *
+ * The line under the bar says what the selected piece's moves are worth. It keeps the same height
+ * whatever it says, so selecting a piece never moves the page.
  */
-function ScoreBar({ state }: { state: Territory.TerritoryState }) {
+function ScoreBar({ state, hint }: { state: Territory.TerritoryState; hint: string | null }) {
   const sc = Territory.score(state);
   const pct = (n: number) => `${(n / 64) * 100}%`;
   const win = Territory.WIN_SQUARES;
@@ -118,7 +127,9 @@ function ScoreBar({ state }: { state: Territory.TerritoryState }) {
         <div className="absolute inset-y-0 w-0.5 bg-stone-800/60" style={{ left: pct(win) }} />
         <div className="absolute inset-y-0 w-0.5 bg-stone-800/60" style={{ right: pct(win) }} />
       </div>
-      <p className="mt-1.5 text-center text-xs text-stone-500">{win} squares wins. After 50 moves each, more squares wins.</p>
+      <p className={`mt-1.5 flex h-8 items-center justify-center text-center text-xs leading-4 ${hint ? 'font-semibold text-stone-700' : 'text-stone-500'}`}>
+        {hint ?? `${win} squares wins. After ${Territory.MOVE_LIMIT} moves each, more squares wins.`}
+      </p>
     </div>
   );
 }

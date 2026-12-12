@@ -26,7 +26,7 @@ function status(state: TerritoryState): VariantStatus {
     case 'checkmate':
       return { kind: 'won', winner: s.winner, reason: 'checkmate' };
     case 'squares':
-      return { kind: 'won', winner: s.winner, reason: `${WIN_SQUARES} squares` };
+      return { kind: 'won', winner: s.winner, reason: `capturing ${WIN_SQUARES} squares` };
     case 'limit-squares':
       return { kind: 'won', winner: s.winner, reason: 'more squares at the move limit' };
     case 'limit-material':

@@ -1,38 +1,93 @@
 /**
- * Resign or agree a draw. Allowed at any time in every mode. On one screen both players are at the
- * same device, so either may resign, and a draw needs both to agree.
+ * Resign and Offer draw, each with its own confirmation. On one screen the player whose turn it
+ * is resigns or offers; for a draw the other player accepts or declines on the same device.
  */
 import type { Color, VariantStatus } from '@rook-and-roll/engine';
 import { Dialog } from '../Dialog';
 import { Button } from './ui';
 
-export function EndGameDialog({
+const other = (c: Color): Color => (c === 'w' ? 'b' : 'w');
+
+export function ResignDialog({
   open,
   onClose,
+  player,
   names,
   onEnd,
 }: {
   open: boolean;
   onClose(): void;
-  /** Display names of the players, e.g. White and Black, or Player 1 and Player 2. */
+  /** The player who resigns: the one whose turn it is. */
+  player: Color;
   names: Record<Color, string>;
   onEnd(result: VariantStatus): void;
 }) {
-  const end = (result: VariantStatus) => {
-    onEnd(result);
-    onClose();
-  };
   return (
-    <Dialog open={open} onClose={onClose} title="End the game" width="26rem">
-      <p className="mb-4 text-stone-600">A player can resign at any time, or both can agree to a draw. Undo takes it back.</p>
-      <div className="grid gap-2">
-        {(['w', 'b'] as const).map((c) => (
-          <Button key={c} variant="light" onClick={() => end({ kind: 'won', winner: c === 'w' ? 'b' : 'w', reason: 'resignation' })}>
-            {names[c]} resigns
+    <Dialog
+      open={open}
+      onClose={onClose}
+      title={`Resign as ${names[player]}?`}
+      width="26rem"
+      footer={
+        <>
+          <Button variant="light" onClick={onClose}>
+            Keep playing
           </Button>
-        ))}
-        <Button onClick={() => end({ kind: 'draw', reason: 'agreement' })}>We agree to a draw</Button>
-      </div>
+          <Button
+            onClick={() => {
+              onEnd({ kind: 'won', winner: other(player), reason: 'resignation' });
+              onClose();
+            }}
+          >
+            Resign
+          </Button>
+        </>
+      }
+    >
+      <p className="text-stone-600">
+        {names[other(player)]} wins. You can take it back with Undo.
+      </p>
+    </Dialog>
+  );
+}
+
+export function DrawDialog({
+  open,
+  onClose,
+  player,
+  names,
+  onEnd,
+}: {
+  open: boolean;
+  onClose(): void;
+  /** The player offering the draw: the one whose turn it is. */
+  player: Color;
+  names: Record<Color, string>;
+  onEnd(result: VariantStatus): void;
+}) {
+  return (
+    <Dialog
+      open={open}
+      onClose={onClose}
+      title={`${names[player]} offers a draw`}
+      width="26rem"
+      footer={
+        <>
+          <Button variant="light" onClick={onClose}>
+            Decline
+          </Button>
+          <Button
+            onClick={() => {
+              onEnd({ kind: 'draw', reason: 'agreement' });
+              onClose();
+            }}
+          >
+            Accept draw
+          </Button>
+        </>
+      }
+    >
+      <p className="text-stone-600">{names[other(player)]}, do you accept? The game ends as a draw.</p>
     </Dialog>
   );
 }

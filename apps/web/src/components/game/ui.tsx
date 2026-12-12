@@ -2,14 +2,25 @@
  * Small building blocks shared by every game page.
  */
 import { Link } from 'react-router';
-import { squareName, type Attacker, type Board, type ChessMove, type Kind, type VariantStatus } from '@rook-and-roll/engine';
+import { squareName, type Attacker, type Board, type Kind, type VariantStatus } from '@rook-and-roll/engine';
+import { SettingsButton } from '../SettingsDialog';
 import { ThemePicker } from '../ThemePicker';
 
 export const PIECE_NAMES: Record<Kind, string> = { p: 'Pawn', n: 'Knight', b: 'Bishop', r: 'Rook', q: 'Queen', k: 'King' };
-const PROMOTION_NAMES: Record<string, string> = { q: 'Queen', r: 'Rook', b: 'Bishop', n: 'Knight' };
 
 /** Page frame: back link, title, theme picker, then the board beside (or above, on phones) the side panel. */
-export function GameShell({ title, board, children }: { title: string; board: React.ReactNode; children: React.ReactNode }) {
+export function GameShell({
+  title,
+  board,
+  overlay,
+  children,
+}: {
+  title: string;
+  board: React.ReactNode;
+  /** Shown over the board, such as a promotion or hit-and-run choice. */
+  overlay?: React.ReactNode;
+  children: React.ReactNode;
+}) {
   return (
     <div className="mx-auto max-w-6xl px-3 py-4 sm:px-6">
       <header className="mb-4 flex flex-wrap items-center justify-between gap-3">
@@ -19,10 +30,19 @@ export function GameShell({ title, board, children }: { title: string; board: Re
           </Link>
           <h1 className="text-2xl font-extrabold tracking-tight text-stone-900">{title}</h1>
         </div>
-        <ThemePicker />
+        <div className="flex items-center gap-2">
+          <ThemePicker />
+          <SettingsButton />
+        </div>
       </header>
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
-        <div className="mx-auto w-full max-w-[min(100%,calc(100vh-180px))]">{board}</div>
+        <div className="mx-auto w-full max-w-[min(100%,calc(100vh-180px))]">
+          {/* The board's own box, so a choice can sit exactly over it. */}
+          <div className="relative">
+            {board}
+            {overlay}
+          </div>
+        </div>
         <aside className="flex flex-col gap-4">{children}</aside>
       </div>
     </div>
@@ -83,36 +103,6 @@ export function movableText(board: Board, squares: number[]): string {
   return squares.map((s) => `${PIECE_NAMES[board[s]!.kind]} ${squareName(s)}`).join(', ');
 }
 
-/** Asks which move a tap meant: a promotion piece, or (Evolution) hit and run vs stay. */
-export function MoveChoice({ moves, onChoose, onCancel }: { moves: ChessMove[]; onChoose(m: ChessMove): void; onCancel(): void }) {
-  const label = (m: ChessMove) => {
-    if (m.promotion) return `Promote to ${PROMOTION_NAMES[m.promotion]}`;
-    if (m.hitAndRun) return 'Capture and hop back';
-    return 'Capture and stay';
-  };
-  return (
-    <div className="rounded-xl bg-white p-3 shadow-sm">
-      <p className="mb-2 text-sm font-semibold text-stone-600">Choose your move</p>
-      <div className="flex flex-wrap gap-2">
-        {moves.map((m, i) => (
-          <button
-            key={i}
-            type="button"
-            onClick={() => onChoose(m)}
-            className="rounded-lg border border-stone-300 px-3 py-2 text-sm font-semibold hover:bg-stone-100"
-          >
-            {m.promotion && <img src={`/pieces/${m.color}${m.promotion as Kind}.svg`} alt="" className="mr-1 inline h-6 w-6" />}
-            {label(m)}
-          </button>
-        ))}
-        <button type="button" onClick={onCancel} className="px-3 py-2 text-sm text-stone-500 hover:text-stone-800">
-          Cancel
-        </button>
-      </div>
-    </div>
-  );
-}
-
 /** Classic two-column move list: White's move, Black's move. */
 export function MoveList({ moves, empty }: { moves: string[]; empty: string }) {
   const rows: [string, string?][] = [];
@@ -152,14 +142,17 @@ export function Controls({
   clear,
   flip,
   openRules,
-  openEnd,
+  openResign,
+  openDraw,
 }: {
   game: { undo(): void; reset(): void; canUndo: boolean; status: { kind: string } };
   clear(): void;
   flip(): void;
   openRules(): void;
-  openEnd(): void;
+  openResign(): void;
+  openDraw(): void;
 }) {
+  const over = game.status.kind !== 'playing';
   return (
     <div className="flex flex-wrap gap-2">
       <Button onClick={() => { game.undo(); clear(); }} disabled={!game.canUndo}>
@@ -168,8 +161,11 @@ export function Controls({
       <Button onClick={flip}>Flip board</Button>
       <Button onClick={() => { game.reset(); clear(); }}>New game</Button>
       <Button onClick={openRules}>How it works</Button>
-      <Button variant="light" onClick={openEnd} disabled={game.status.kind !== 'playing'}>
-        Resign or draw
+      <Button variant="light" onClick={openResign} disabled={over}>
+        Resign
+      </Button>
+      <Button variant="light" onClick={openDraw} disabled={over}>
+        Offer draw
       </Button>
     </div>
   );

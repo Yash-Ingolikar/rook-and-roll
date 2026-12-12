@@ -88,7 +88,7 @@ describe('winning and ending', () => {
     expect(territory.status(s)).toEqual({ kind: 'playing', check: false });
     const after = play(s, 'd2', 'd3');
     expect(score(after).w).toBe(WIN_SQUARES);
-    expect(territory.status(after)).toEqual({ kind: 'won', winner: 'w', reason: '33 squares' });
+    expect(territory.status(after)).toEqual({ kind: 'won', winner: 'w', reason: 'capturing 33 squares' });
     expect(territory.legalMoves(after)).toEqual([]);
   });
 
