@@ -1,1 +1,49 @@
-# rook-and-roll
+# Rook & Roll
+
+Chess, with a twist. Rook & Roll is a catalogue of chess variants you can play on one screen, and soon against a bot or online with friends.
+
+| Variant | Status |
+| --- | --- |
+| **Evolution Chess**: every capture levels a piece up and unlocks a new move | Playable (two players, one screen) |
+| **UNO Chess**: draw a card each turn, it decides how many moves you get | Rules being designed |
+| **Monopoly Chess**: every square you land on is yours, own the most to win | Rules being designed |
+
+## Run it on your computer
+
+You need [Node.js](https://nodejs.org) 20 or newer (check with `node -v`).
+
+```bash
+git clone https://github.com/Yash-Ingolikar/rook-and-roll.git
+cd rook-and-roll
+npm install
+npm run dev
+```
+
+Open http://localhost:5173. Stop the server with `Ctrl+C`.
+
+| Command | What it does |
+| --- | --- |
+| `npm run dev` | Starts the site with live reload |
+| `npm test` | Runs the rules tests (engine and every variant) |
+| `npm run typecheck` | Type-checks every package |
+| `npm run build` | Builds the static site into `apps/web/dist` |
+| `npm run preview` | Serves the built site locally |
+
+## How the code is organised
+
+```text
+apps/web/            The website: catalogue, board, game pages (React, Vite, Tailwind)
+packages/engine/     The Variant interface, seeded random numbers, shared chess rules
+packages/variants/   One folder per variant, each exporting a Variant
+docs/                Architecture notes, decisions, how to add a variant
+```
+
+Every game mode implements one interface, `Variant` in [`packages/engine/src/variant.ts`](packages/engine/src/variant.ts). The website, the bot and (soon) the online game server only talk to that interface, so a new mode never needs changes elsewhere. See [docs/architecture.md](docs/architecture.md) and [docs/adding-a-variant.md](docs/adding-a-variant.md).
+
+## Credits
+
+Chess piece images: the "cburnett" set by Colin M.L. Burnett, used under the BSD license (see `apps/web/public/pieces/NOTICE.md`).
+
+## License
+
+MIT, see [LICENSE](LICENSE).
