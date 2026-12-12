@@ -12,7 +12,7 @@ Add `?seed=123` to a game's address to replay the same card order (useful for UN
 
 ## Run it on your computer
 
-You need [Node.js](https://nodejs.org) 20 or newer (check with `node -v`).
+You need [Node.js](https://nodejs.org) 20 or newer (check with `node -v`). CI and Cloudflare use Node 22 (`.nvmrc`).
 
 ```bash
 git clone https://github.com/Yash-Ingolikar/rook-and-roll.git
@@ -30,6 +30,24 @@ Open http://localhost:5173. Stop the server with `Ctrl+C`.
 | `npm run typecheck` | Type-checks every package |
 | `npm run build` | Builds the static site into `apps/web/dist` |
 | `npm run preview` | Serves the built site locally |
+| `npm run deploy` | Builds and uploads the site to Cloudflare (needs `npx wrangler login` once) |
+
+## Put it live (Cloudflare Workers, free)
+
+The site runs on Cloudflare Workers, set up in `wrangler.jsonc`. The usual way is to let Cloudflare
+build and deploy from GitHub, so every merge to `main` goes live on its own:
+
+1. In the [Cloudflare dashboard](https://dash.cloudflare.com), open **Workers & Pages** and select
+   **Create application**.
+2. Choose **GitHub** (sign in to GitHub and allow Cloudflare to see `rook-and-roll` if asked), then
+   pick the `rook-and-roll` repository.
+3. Keep the project name `rook-and-roll`: it must match `name` in `wrangler.jsonc`. Set the build
+   command to `npm run build` and leave the deploy command as `npx wrangler deploy` and the root
+   directory empty.
+4. Select **Save and Deploy**. The site appears at `https://rook-and-roll.<your-subdomain>.workers.dev`.
+
+Pushes to other branches make preview builds, listed under the Worker's **Previews**. To deploy
+from your own computer instead, run `npx wrangler login` once, then `npm run deploy`.
 
 ## How the code is organised
 
