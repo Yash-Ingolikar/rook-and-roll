@@ -3,7 +3,7 @@
  * move list. Works with any Variant; the page decides how to draw it.
  *
  * Resigning and agreed draws are not rules of any variant, so they live here: `end(result)` stops
- * the game with that result, and Undo takes it back.
+ * the game with that result. That result is final: Undo can't take it back, only New game moves on.
  */
 import { useCallback, useMemo, useState } from 'react';
 import type { Variant, VariantStatus } from '@rook-and-roll/engine';
@@ -41,8 +41,7 @@ export function useLocalGame<State, Move>(variant: Variant<State, Move>) {
     [variant],
   );
   const undo = useCallback(() => {
-    if (ended) setEnded(null);
-    else setHistory((h) => (h.length > 1 ? h.slice(0, -1) : h));
+    if (!ended) setHistory((h) => (h.length > 1 ? h.slice(0, -1) : h));
   }, [ended]);
   const reset = useCallback(() => {
     setEnded(null);
@@ -62,6 +61,6 @@ export function useLocalGame<State, Move>(variant: Variant<State, Move>) {
     undo,
     reset,
     end: setEnded,
-    canUndo: history.length > 1 || !!ended,
+    canUndo: history.length > 1 && !ended,
   };
 }

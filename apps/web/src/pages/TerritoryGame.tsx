@@ -26,7 +26,11 @@ export function TerritoryGame() {
 
   useGameSounds(game.history, status, (before, after, move) => {
     const s = territory.status(after);
-    return chessMoveSounds(before.board, after.board, move, s.kind === 'playing' && !!s.check);
+    const sounds = chessMoveSounds(before.board, after.board, move, s.kind === 'playing' && !!s.check);
+    // A move that plants a flag on a free square gets the claim ping right after the landing.
+    const claimed = after.owner.filter(Boolean).length > before.owner.filter(Boolean).length;
+    if (claimed) sounds.splice(1, 0, 'claim');
+    return sounds;
   });
 
   const inCheck = status.kind === 'playing' && !!status.check;

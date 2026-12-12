@@ -45,7 +45,7 @@ export function ResignDialog({
       }
     >
       <p className="text-stone-600">
-        {names[other(player)]} wins. You can take it back with Undo.
+        {names[other(player)]} wins. This is final: Undo can't take it back.
       </p>
     </Dialog>
   );
@@ -87,7 +87,7 @@ export function DrawDialog({
         </>
       }
     >
-      <p className="text-stone-600">{names[other(player)]}, do you accept? The game ends as a draw.</p>
+      <p className="text-stone-600">{names[other(player)]}, do you accept? The game ends as a draw, and Undo can't take it back.</p>
     </Dialog>
   );
 }

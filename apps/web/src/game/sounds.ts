@@ -7,7 +7,7 @@ import type { Board, ChessMove, VariantStatus } from '@rook-and-roll/engine';
 import { useSettings } from '../settings';
 import type { HistoryEntry } from './useLocalGame';
 
-export type SoundName = 'move' | 'capture' | 'check' | 'evolve' | 'end' | 'card' | 'reverse';
+export type SoundName = 'move' | 'capture' | 'check' | 'evolve' | 'end' | 'card' | 'reverse' | 'claim';
 
 let ctx: AudioContext | null = null;
 
@@ -80,14 +80,27 @@ const RECIPES: Record<SoundName, (a: AudioContext, t: number) => void> = {
   card: (a, t) => noise(a, t, 0.07, 'highpass', 2800, 0.5),
   // A whoosh that sweeps up: the armies swap.
   reverse: (a, t) => noise(a, t, 0.32, 'bandpass', 300, 0.9, 2400),
+  // Territory: a flag snaps up and a bright two-note ping says the square is yours.
+  claim: (a, t) => {
+    noise(a, t, 0.06, 'bandpass', 900, 0.5, 3200);
+    tone(a, t + 0.02, 1175, 0.14, 0.1, 'triangle');
+    tone(a, t + 0.08, 1568, 0.22, 0.1, 'triangle');
+  },
 };
+
+/** Seconds from the previous sound to this one, when not the usual 0.2: a claim follows the move closely. */
+const GAP: Partial<Record<SoundName, number>> = { claim: 0.07 };
 
 /** Plays sounds one after another, if sound is on. */
 export function playSounds(names: SoundName[]) {
   if (!useSettings.getState().sound || names.length === 0) return;
   const a = audio();
   if (!a) return;
-  names.forEach((n, i) => RECIPES[n](a, a.currentTime + 0.01 + i * 0.2));
+  let at = a.currentTime + 0.01;
+  names.forEach((n, i) => {
+    if (i > 0) at += GAP[n] ?? 0.2;
+    RECIPES[n](a, at);
+  });
 }
 
 /**

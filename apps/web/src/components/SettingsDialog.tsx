@@ -35,7 +35,7 @@ function SettingsDialog({ open, onClose }: { open: boolean; onClose(): void }) {
         <Row title="Board colours" text="Green and cream, or wood.">
           <ThemePicker />
         </Row>
-        <Row title="Sound effects" text="Moves, captures, check, level-ups and cards.">
+        <Row title="Sound effects" text="Moves, captures, check, level-ups, cards and claimed squares.">
           <Switch on={s.sound} onChange={s.setSound} label="Sound effects" />
         </Row>
         <Row title="Piece animation" text="Pieces slide to their new square.">
