@@ -3,7 +3,8 @@
  */
 import { Link } from 'react-router';
 import type { VariantMeta } from '@rook-and-roll/engine';
-import { CATALOGUE } from '@rook-and-roll/variants';
+import { CATALOGUE, type Uno } from '@rook-and-roll/variants';
+import { UnoCard } from '../components/uno/UnoCard';
 
 /** Card colour and picture per variant id. A new variant without an entry gets the default look. */
 const CARD_STYLE: Record<string, { bg: string; art: () => React.ReactNode }> = {
@@ -92,30 +93,28 @@ function EvolutionArt() {
   );
 }
 
+/** The real cards from the game, fanned out. */
 function UnoArt() {
-  const cards = [
-    { c: '#dc2626', t: '3', r: -18 },
-    { c: '#2563eb', t: '⟲', r: -6 },
-    { c: '#16a34a', t: '+2', r: 6 },
-    { c: '#eab308', t: '7', r: 18 },
+  const fan: { face: Uno.CardKind; color: Uno.CardColor; r: number }[] = [
+    { face: '3', color: 'red', r: -18 },
+    { face: 'reverse', color: 'blue', r: -6 },
+    { face: 'skip', color: 'green', r: 6 },
+    { face: '+4', color: 'black', r: 18 },
   ];
   return (
-    <svg viewBox="0 0 220 120" className="h-28" aria-hidden="true">
-      {cards.map((k, i) => (
-        <g key={i} transform={`rotate(${k.r} 110 150) translate(${85} 20)`}>
-          <rect width="50" height="76" rx="7" fill={k.c} stroke="#fff" strokeWidth="3" />
-          <ellipse cx="25" cy="38" rx="18" ry="26" fill="#fff" transform="rotate(25 25 38)" />
-          <text x="25" y="46" textAnchor="middle" fontSize="22" fontWeight="900" fill={k.c}>
-            {k.t}
-          </text>
-        </g>
+    <div className="relative h-28 w-40" aria-hidden="true">
+      {fan.map((c) => (
+        <div key={c.face} className="absolute left-1/2 top-2 -ml-8 origin-[50%_140%]" style={{ transform: `rotate(${c.r}deg)` }}>
+          <UnoCard face={c.face} color={c.color} className="w-16" label="" />
+        </div>
       ))}
-    </svg>
+    </div>
   );
 }
 
 function TerritoryArt() {
-  const owned: Record<number, string> = { 9: '#16a34a', 10: '#16a34a', 17: '#16a34a', 13: '#dc2626', 14: '#dc2626', 21: '#dc2626', 22: '#dc2626' };
+  // Same colours as the game: White's squares orange, Black's blue.
+  const owned: Record<number, string> = { 9: '#f97316', 10: '#f97316', 15: '#f97316', 16: '#f97316', 13: '#2563eb', 14: '#2563eb', 21: '#2563eb', 26: '#2563eb' };
   return (
     <svg viewBox="0 0 120 120" className="h-28" aria-hidden="true">
       {Array.from({ length: 36 }, (_, i) => {
@@ -125,7 +124,7 @@ function TerritoryArt() {
         return (
           <g key={i}>
             <rect x={x} y={y} width="18" height="18" fill={light ? '#eeeed2' : '#769656'} />
-            {owned[i] && <rect x={x} y={y} width="18" height="18" fill={owned[i]} opacity="0.65" />}
+            {owned[i] && <rect x={x} y={y} width="18" height="18" fill={owned[i]} opacity="0.6" />}
           </g>
         );
       })}

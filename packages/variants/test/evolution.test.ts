@@ -391,3 +391,43 @@ describe('King danger squares', () => {
     expect(names('7k/8/8/8/r2K4/8/8/8 w - - 0 1', 'd4')).toEqual(['c4', 'e4']);
   });
 });
+
+describe('draw and clock rules', () => {
+  it("a Maxed pawn's moves don't reset the 50-move count, but its captures do", () => {
+    let s = fromFen('4k3/8/8/2r5/8/3P*4/8/4K3 w - - 10 1');
+    s = play(s, { from: sq('d3'), to: sq('d2') }); // retreat
+    expect(s.halfmove).toBe(11);
+    s = play(s, { from: sq('e8'), to: sq('e7') });
+    s = play(s, { from: sq('d2'), to: sq('d4') }); // rush
+    expect(s.halfmove).toBe(13);
+    s = play(s, { from: sq('e7'), to: sq('e8') });
+    s = play(s, { from: sq('d4'), to: sq('c5') }); // capture
+    expect(s.halfmove).toBe(0);
+  });
+
+  it('Level 1 and Level 2 pawn moves still reset the 50-move count', () => {
+    expect(play(fromFen('4k3/8/8/8/8/3P4/8/4K3 w - - 10 1'), { from: sq('d3'), to: sq('d4') }).halfmove).toBe(0);
+    expect(play(fromFen('4k3/8/8/8/8/3P+4/8/4K3 w - - 10 1'), { from: sq('d3'), to: sq('d5') }).halfmove).toBe(0);
+  });
+
+  it('a Maxed pawn stepping back and forth can reach a threefold repetition', () => {
+    let s = fromFen('4k3/8/8/8/3P*4/8/8/4K3 w - - 0 1');
+    const cycle: [string, string][] = [['d4', 'd3'], ['e8', 'e7'], ['d3', 'd4'], ['e7', 'e8']];
+    for (let i = 0; i < 2; i++) for (const [a, b] of cycle) s = play(s, { from: sq(a), to: sq(b) });
+    expect(evolution.status(s)).toEqual({ kind: 'draw', reason: 'repetition' });
+  });
+
+  it('en passant works against a 2-square first move, never against a Level 2 rush', () => {
+    const first = play(fromFen('4k3/8/8/8/3p4/8/2P5/4K3 w - - 0 1'), { from: sq('c2'), to: sq('c4') });
+    expect(moves(first, 'd4').some((m) => m.type === 'enpassant')).toBe(true);
+    const rush = play(fromFen('4k3/8/8/8/3p4/2P+5/8/4K3 w - - 0 1'), { from: sq('c3'), to: sq('c5') });
+    expect(rush.ep).toBeNull();
+  });
+
+  it('running out of time loses, unless the opponent has too few pieces to mate', () => {
+    expect(evolution.timeout(fromFen('4k3/8/8/8/8/8/3Q4/4K3 b - - 0 1'))).toEqual({ kind: 'won', winner: 'w', reason: 'timeout' });
+    expect(evolution.timeout(fromFen('4k3/8/8/8/8/8/3N4/4K3 b - - 0 1')).kind).toBe('draw');
+    // A levelled-up knight could still mate, so the flag loses.
+    expect(evolution.timeout(fromFen('4k3/8/8/8/8/8/3N+4/4K3 b - - 0 1')).kind).toBe('won');
+  });
+});

@@ -53,6 +53,15 @@ export const LEVEL_TINTS: Record<2 | 3, string> = {
   3: 'rgba(147, 51, 234, 0.6)', // purple
 };
 
+/**
+ * Territory Chess owner tints: White's squares orange, Black's blue. Chosen to read on both board
+ * themes and to stay clear of the red used for check.
+ */
+export const TERRITORY_TINTS: Record<'w' | 'b', string> = {
+  w: 'rgba(249, 115, 22, 0.5)', // orange
+  b: 'rgba(37, 99, 235, 0.5)', // blue
+};
+
 interface Settings {
   boardTheme: string;
   showCoordinates: boolean;

@@ -28,6 +28,11 @@ export interface ChessRules {
   extraAttacks?(board: Board, target: Square, by: Color): boolean;
   /** The pieces behind `extraAttacks`, for showing players who gives check. */
   extraAttackers?(board: Board, target: Square, by: Color): Attacker[];
+  /**
+   * Does this move reset the 50-move count and the repetition history? Default: any capture or
+   * pawn move. (Evolution Chess: a Maxed pawn can step back, so its non-capturing moves don't.)
+   */
+  isIrreversible?(mover: Piece, move: ChessMove): boolean;
 }
 
 /** A piece attacking a square: where it stands, and the power it attacks with (none for a normal chess attack). */
@@ -302,7 +307,9 @@ export function applyChessMove<S extends ChessState>(state: S, m: ChessMove, rul
   }
   if (mover.kind === 'r') clearRookRight(castling, m.from);
 
-  const irreversible = mover.kind === 'p' || capturedSq !== null;
+  const irreversible = rules.isIrreversible
+    ? rules.isIrreversible(mover, m)
+    : mover.kind === 'p' || capturedSq !== null;
   const next: S = {
     ...state,
     board,
@@ -388,6 +395,16 @@ export function playChess<S extends ChessState>(state: S, req: MoveRequest, rule
  */
 export function insufficientMaterial(board: Board): boolean {
   const pieces = board.filter((p): p is Piece => !!p && p.kind !== 'k');
+  if (pieces.length === 0) return true;
+  return pieces.length === 1 && pieces[0].level === 1 && (pieces[0].kind === 'n' || pieces[0].kind === 'b');
+}
+
+/**
+ * True when `color` cannot checkmate on its own: it has only its King, or its King and one Level 1
+ * knight or bishop. Used for "running out of time is a draw when the opponent cannot mate".
+ */
+export function tooFewToMate(board: Board, color: Color): boolean {
+  const pieces = board.filter((p): p is Piece => !!p && p.color === color && p.kind !== 'k');
   if (pieces.length === 0) return true;
   return pieces.length === 1 && pieces[0].level === 1 && (pieces[0].kind === 'n' || pieces[0].kind === 'b');
 }

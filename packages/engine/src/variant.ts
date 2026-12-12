@@ -59,7 +59,11 @@ export interface Variant<State, Move> {
   meta: VariantMeta;
   /** The starting position. */
   setup(options: SetupOptions): State;
-  /** Whose turn it is. */
+  /**
+   * Which player acts next. Players are named by the army they start with: "w" is the player who
+   * starts as White. In most variants that is also the army they move, but in UNO Chess a Reverse
+   * card swaps armies, so `turn`, `status` winners, `viewFor` and the bot all use this player id.
+   */
   turn(state: State): Color;
   /** Every legal move for the side to move. Empty when the game is over. */
   legalMoves(state: State): Move[];
@@ -67,6 +71,11 @@ export interface Variant<State, Move> {
   applyMove(state: State, move: Move): State;
   /** Is the game still going, and if not, who won and why. */
   status(state: State): VariantStatus;
+  /**
+   * The result when the player to move runs out of time (clocks only run for the player to move).
+   * Usually a loss; some variants make it a draw when the opponent could never checkmate.
+   */
+  timeout(state: State): VariantStatus;
   /**
    * The state as `player` may see it, with the opponent's secrets removed.
    * Variants without hidden information return the state unchanged.

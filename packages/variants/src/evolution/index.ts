@@ -1,9 +1,12 @@
 import {
+  chessMoveText,
   chessStatus,
   fromFen,
+  opposite,
+  sameChessMove,
+  tooFewToMate,
   legalChessMoves,
   applyChessMove,
-  squareName,
   START_FEN,
   type ChessMove,
   type ChessState,
@@ -20,22 +23,8 @@ export * from './rulebook';
 export type EvolutionState = ChessState;
 export type EvolutionMove = ChessMove;
 
-const LETTER: Record<Kind, string> = { p: '', n: 'N', b: 'B', r: 'R', q: 'Q', k: 'K' };
-
 /** Compact move text, e.g. "Nf3", "Bxe5↩" (hit and run), "Nd4~f6" (power), "Nd4~xf6" (power capture). */
-export function moveText(m: ChessMove): string {
-  if (m.type === 'castle') return m.to % 8 === 6 ? 'O-O' : 'O-O-O';
-  const from = squareName(m.from);
-  const to = squareName(m.to);
-  const piece = LETTER[m.piece];
-  let s: string;
-  if (m.type === 'power') s = `${piece}${from}~${m.captured ? 'x' : ''}${to}`;
-  else if (m.type === 'capture' || m.type === 'enpassant') s = `${piece || from[0]}x${to}`;
-  else s = `${piece}${to}`;
-  if (m.hitAndRun) s += '↩';
-  if (m.promotion) s += `=${LETTER[m.promotion]}`;
-  return s;
-}
+export const moveText = chessMoveText;
 
 const VALUE: Record<Kind, number> = { p: 100, n: 320, b: 330, r: 500, q: 900, k: 0 };
 /** Each level adds about 15% to a piece's value, since it gains a move. */
@@ -67,6 +56,14 @@ function status(state: EvolutionState): VariantStatus {
   }
 }
 
+/** Running out of time loses, unless the opponent has too few pieces to ever mate: then it is a draw. */
+function timeout(state: EvolutionState): VariantStatus {
+  const opponent = opposite(state.turn);
+  return tooFewToMate(state.board, opponent)
+    ? { kind: 'draw', reason: 'timeout vs too few pieces' }
+    : { kind: 'won', winner: opponent, reason: 'timeout' };
+}
+
 export const evolution: Variant<EvolutionState, EvolutionMove> = {
   meta: {
     id: 'evolution',
@@ -83,8 +80,9 @@ export const evolution: Variant<EvolutionState, EvolutionMove> = {
   legalMoves: (state) => (status(state).kind === 'playing' ? legalChessMoves(state, EVOLUTION_RULES) : []),
   applyMove: (state, move) => applyChessMove(state, move, EVOLUTION_RULES),
   status,
+  timeout,
   viewFor: (state) => state,
   moveText,
-  sameMove: (a, b) => a.from === b.from && a.to === b.to && a.promotion === b.promotion && !!a.hitAndRun === !!b.hitAndRun,
+  sameMove: sameChessMove,
   bot: { evaluate, search: 'minimax' },
 };

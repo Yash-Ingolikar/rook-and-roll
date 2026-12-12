@@ -219,6 +219,9 @@ export const EVOLUTION_RULES: ChessRules = {
   // its start rank; a Maxed pawn that retreats onto it again does not get the double step back.)
   canDoubleStep: (p) => p.level === 1,
   afterCapture: levelUpOnCapture,
+  // A Maxed pawn can step back and forth forever, so its moves don't reset the 50-move count.
+  // Captures still do.
+  isIrreversible: (mover, m) => !!m.captured || (mover.kind === 'p' && mover.level < 3),
 };
 
 /**

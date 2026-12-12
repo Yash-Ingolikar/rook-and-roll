@@ -5,8 +5,10 @@ Chess, with a twist. Rook & Roll is a catalogue of chess variants you can play o
 | Variant | Status |
 | --- | --- |
 | **Evolution Chess**: every capture levels a piece up and unlocks a new move | Playable (two players, one screen) |
-| **UNO Chess**: draw a card each turn, it decides how many moves you get | Rules being designed |
-| **Territory Chess**: every square you land on is yours, first to 33 squares or checkmate wins | Rules being designed |
+| **UNO Chess**: draw a card each turn, it decides how many moves you get | Playable (two players, one screen) |
+| **Territory Chess**: every square you land on is yours, first to 33 squares or checkmate wins | Playable (two players, one screen) |
+
+Add `?seed=123` to a game's address to replay the same card order (useful for UNO Chess bug reports).
 
 ## Run it on your computer
 

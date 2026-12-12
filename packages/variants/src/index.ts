@@ -6,34 +6,23 @@
  */
 import type { AnyVariant, VariantMeta } from '@rook-and-roll/engine';
 import { evolution } from './evolution';
+import { territory } from './territory';
+import { uno } from './uno';
 
 export * as Evolution from './evolution';
-export { evolution };
+export * as Territory from './territory';
+export * as Uno from './uno';
+export { evolution, territory, uno };
 
-/** Every playable variant, by id. */
+/** Every playable variant, by id, in catalogue order. */
 export const VARIANTS: Record<string, AnyVariant> = {
   [evolution.meta.id]: evolution,
+  [uno.meta.id]: uno,
+  [territory.meta.id]: territory,
 };
 
 /** Variants that are planned but not playable yet, shown greyed out in the catalogue. */
-const COMING_SOON: VariantMeta[] = [
-  {
-    id: 'uno',
-    name: 'UNO Chess',
-    tagline: 'Draw a card each turn: it decides how many moves you get.',
-    description: 'Number cards give you that many moves, Reverse swaps the armies, and +2 or +4 lets you pick from more cards.',
-    availability: 'coming-soon',
-    hiddenInformation: true,
-  },
-  {
-    id: 'territory',
-    name: 'Territory Chess',
-    tagline: 'Every square you land on is yours. First to 33 squares, or checkmate, wins.',
-    description: 'Land on a square to claim it for good. Claim 33 of the 64 squares, or checkmate, to win.',
-    availability: 'coming-soon',
-    hiddenInformation: false,
-  },
-];
+const COMING_SOON: VariantMeta[] = [];
 
 /** What the catalogue page lists, playable variants first. */
 export const CATALOGUE: VariantMeta[] = [...Object.values(VARIANTS).map((v) => v.meta), ...COMING_SOON];

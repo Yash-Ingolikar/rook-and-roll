@@ -6,6 +6,7 @@
  */
 import { fileOf, rankOf, sqAt, type ChessMove, type ChessState, type Color, type Square } from '@rook-and-roll/engine';
 import { LEVEL_TINTS, useBoardTheme, useSettings } from '../settings';
+import { Flag } from './game/Flag';
 
 export interface BoardProps {
   state: ChessState;
@@ -23,6 +24,12 @@ export interface BoardProps {
   checkers?: Square[];
   /** While in check: the pieces that have a legal move, outlined in green. */
   movable?: Square[];
+  /** A see-through colour per square (index = square), e.g. Territory owners. Level tints win over it. */
+  squareTints?: (string | null)[];
+  /** A small white or black pennant per square (index = square), e.g. Territory owners. */
+  flags?: (Color | null)[];
+  /** "outline" draws the last move as a frame on every square, for boards full of tints. Default "fill". */
+  lastMoveStyle?: 'fill' | 'outline';
   onSquareClick(square: Square): void;
 }
 
@@ -39,6 +46,9 @@ export function Board({
   dangerSquares = [],
   checkers = [],
   movable = [],
+  squareTints,
+  flags,
+  lastMoveStyle = 'fill',
   onSquareClick,
 }: BoardProps) {
   const theme = useBoardTheme();
@@ -69,24 +79,28 @@ export function Board({
         const light = (fileOf(s) + rankOf(s)) % 2 === 1;
         const piece = state.board[s];
         const isLast = lastMove && (lastMove.from === s || lastMove.to === s);
-        const levelled = !!piece && piece.level > 1;
+        const tint = piece && piece.level > 1 ? LEVEL_TINTS[piece.level as 2 | 3] : (squareTints?.[s] ?? null);
+        // On a tinted square (or a board that asks for it), last move and selection are a frame, so they never hide the tint.
+        const framed = !!tint || lastMoveStyle === 'outline';
+        const flag = flags?.[s];
         return (
           <g key={s} onClick={() => onSquareClick(s)} style={{ cursor: 'pointer' }}>
             <rect x={x} y={y} width={SIZE} height={SIZE} fill={light ? theme.light : theme.dark} />
-            {levelled ? (
-              <>
-                {/* A levelled-up piece keeps its tint; last move and selection become an outline so they never hide it. */}
-                <rect x={x} y={y} width={SIZE} height={SIZE} fill={LEVEL_TINTS[piece.level as 2 | 3]} />
-                {(isLast || selected === s) && (
-                  <rect x={x + 4} y={y + 4} width={SIZE - 8} height={SIZE - 8} fill="none" stroke={theme.outline} strokeWidth={8} />
-                )}
-              </>
+            {tint && <rect x={x} y={y} width={SIZE} height={SIZE} fill={tint} />}
+            {framed ? (
+              (isLast || selected === s) && (
+                <>
+                  <rect x={x + 4} y={y + 4} width={SIZE - 8} height={SIZE - 8} fill="none" stroke="rgba(0, 0, 0, 0.35)" strokeWidth={10} />
+                  <rect x={x + 4} y={y + 4} width={SIZE - 8} height={SIZE - 8} fill="none" stroke={theme.outline} strokeWidth={6} />
+                </>
+              )
             ) : (
               <>
                 {isLast && <rect x={x} y={y} width={SIZE} height={SIZE} fill={theme.lastMove} />}
                 {selected === s && <rect x={x} y={y} width={SIZE} height={SIZE} fill={theme.selected} />}
               </>
             )}
+            {flag && <Flag x={x} y={y} color={flag} />}
             {checkSquare === s && (
               <rect x={x} y={y} width={SIZE} height={SIZE} fill="url(#check-glow)" />
             )}

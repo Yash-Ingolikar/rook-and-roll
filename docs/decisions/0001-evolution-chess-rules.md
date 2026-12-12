@@ -20,3 +20,8 @@ Changes from PokeChess, agreed with Yash:
   for colour-blind players.
 - A lone levelled-up knight or bishop is not a draw by insufficient material, because its powers
   might deliver mate.
+- A Maxed pawn's non-capturing moves don't reset the 50-move count (it can step back and forth
+  forever), so repetition can still catch it. Its captures do reset it.
+- En passant only works against a pawn's normal two-square first move, never against a Level 2 rush.
+- Running out of time loses, but it is a draw when the opponent has too few pieces to mate (only a
+  King, or a King and one Level 1 knight or bishop).
