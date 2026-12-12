@@ -1,0 +1,23 @@
+{
+  "name": "rook-and-roll",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Rook & Roll: a catalogue of chess variants to play on one screen, against a bot, or online with friends.",
+  "license": "MIT",
+  "type": "module",
+  "workspaces": [
+    "packages/engine",
+    "packages/variants",
+    "apps/web"
+  ],
+  "scripts": {
+    "dev": "npm run dev -w @rook-and-roll/web",
+    "build": "npm run build -w @rook-and-roll/web",
+    "preview": "npm run preview -w @rook-and-roll/web",
+    "test": "npm test -w @rook-and-roll/engine && npm test -w @rook-and-roll/variants",
+    "typecheck": "npm run typecheck --workspaces"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
