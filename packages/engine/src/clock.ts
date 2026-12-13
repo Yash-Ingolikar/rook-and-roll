@@ -5,7 +5,8 @@
  * How a clock works here:
  * - Each side (army) has its own time. Only one clock runs at a time: the clock of the side the
  *   variant says is acting (`Variant.clockSide`, which defaults to `Variant.turn`).
- * - Nothing runs until the first action of the game. Then the acting side's clock starts.
+ * - On one screen, nothing runs until the first action of the game. Online, White's clock starts
+ *   the moment the second player joins (`startClock`).
  * - When the acting side changes, the side that just finished gets the increment ("+2" in 3+2).
  *   In UNO Chess one turn has several actions (draw, pick, moves): the clock keeps running through
  *   all of them and only switches when the other army is to act.
@@ -70,6 +71,11 @@ export function flagged(clock: ClockState, now: number): Color | null {
 /** When the running side runs out of time, or null if nothing runs. */
 export function flagTime(clock: ClockState): number | null {
   return clock.running ? clock.since + clock.remaining[clock.running] : null;
+}
+
+/** Start the clock for `side` now, if it isn't running yet (online: when the second player joins). */
+export function startClock(clock: ClockState, side: Color, now: number): ClockState {
+  return clock.running === null ? { ...clock, running: side, since: now } : clock;
 }
 
 /**

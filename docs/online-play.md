@@ -37,7 +37,8 @@ messages between the network, its storage and `Room`.
 
 - **Seats.** Seats are named by the army each player starts with, like every variant. A seat token
   proves who you are; reload, switch networks or close the tab and you get your seat back.
-- **Starting.** No move can be played until both seats are filled.
+- **Starting.** No move can be played until both seats are filled. The moment the second player
+  joins, White's clock starts and both players are told the game has begun.
 - **Abort.** Either player can call the game off, with no result, until the second player has
   acted for the first time.
 - **Resign** ends the game at once. **Offer draw** waits for the other player: they accept, decline,
@@ -53,7 +54,9 @@ messages between the network, its storage and `Room`.
 Presets: 1+0, 3+2, 5+0, 5+5, 10+0 (`TIME_CONTROL_PRESETS`). "3+2" is 3 minutes each plus 2 seconds
 after every turn. The same rules run in local and online games:
 
-- Nothing runs before the first action of the game.
+- On one screen, nothing runs before the first action. Online, White's clock starts when the
+  second player joins. If a player runs out of time before their opponent has ever acted, the game
+  is aborted (no result) instead of lost.
 - Only the clock of the side to act runs (`Variant.clockSide`, defaulting to `Variant.turn`).
 - When the side to act changes, the side that finished gets the increment. In UNO Chess a turn has
   several actions (draw, pick, moves); the clock keeps running through them and switches once.
@@ -79,6 +82,44 @@ a link. Signed-in players use Firebase Authentication (Google for now):
   for friends lists and ratings.
 - To add GitHub sign-in later: enable it in the Firebase console, then add it to `SIGN_IN_METHODS`
   in `auth/index.ts` and `PROVIDERS` in `auth/firebase.ts`.
+
+## Results
+
+Finished games show the result in chess notation: **1-0** (White wins), **0-1** (Black wins),
+**½-½** (draw), in the status line and at the end of the move list. In UNO Chess "White" means the
+player who started with White. An aborted game has no score.
+
+## Security
+
+- **Seat tokens** are random (crypto UUIDs), sent only to their owner over HTTPS, kept in that
+  browser, and never included in anything sent to the other player or spectators. They are sent in
+  the first WebSocket message, not the address, so they never appear in logs.
+- **The server decides everything.** A move from a browser is only used to pick the matching move
+  from the server's own legal-move list; states and results are never taken from a browser.
+  Hidden information (the UNO draw pile and its shuffle seed) never leaves the server.
+- **Sign-in tokens** are checked on the server against Google's public keys, the Firebase project
+  and the expiry. The Firebase web config in the code is public by design; accounts are protected by
+  Firebase's authorised-domains list.
+- **Only this site may call the API from a browser** (Origin check), so another website can't start
+  or join games for its visitors.
+- **Abuse limits:** 20 new games per IP address per 10 minutes; WebSocket messages over 8 KB or more
+  than 40 in 10 seconds close the connection; request bodies over 4 KB are refused.
+- **Browser protections** (`apps/web/public/_headers`): a Content Security Policy that only allows
+  this site's scripts plus Google's sign-in scripts, no framing of the site, no MIME sniffing.
+- Names are plain text: React escapes them, and the server strips control characters and caps them
+  at 24 characters.
+- `npm audit --omit=dev` reports no known vulnerabilities in the code that ships.
+
+## Staying free
+
+- **Cloudflare Workers Free plan:** 100,000 requests a day, and for Durable Objects 100,000 requests,
+  13,000 GB-s, 5 million rows read and 100,000 rows written a day, 5 GB stored. Past a limit,
+  requests fail with an error until the next day (00:00 UTC); the free plan never bills. Only
+  upgrading to Workers Paid would.
+- **Firebase Spark plan** (no billing account): sign-in with Google is free; Spark can't be charged.
+  Only moving to the Blaze plan would.
+- What keeps usage low: rooms sleep between moves, pings are answered without waking them, a game
+  writes one small record per move, old games are deleted after 30 days, and the abuse limits above.
 
 ## Ready for later
 

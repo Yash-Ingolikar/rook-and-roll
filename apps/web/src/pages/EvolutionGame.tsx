@@ -95,7 +95,7 @@ export function EvolutionGame({ game }: { game: GameController<Evolution.Evoluti
         </span>
       </div>
 
-      <MoveList moves={game.moves.map(evolution.moveText)} empty="No moves yet. White starts." />
+      <MoveList status={status} moves={game.moves.map(evolution.moveText)} empty="No moves yet. White starts." />
 
       <EvolutionRules open={showRules} onClose={() => setShowRules(false)} />
     </GameShell>

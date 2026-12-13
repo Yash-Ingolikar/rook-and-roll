@@ -3,13 +3,13 @@
  * so the page always names the player and the army they move now.
  */
 import { useMemo, useState } from 'react';
-import { attackersOf, findKing, inCheck, opposite, type ChessMove, type Color } from '@rook-and-roll/engine';
+import { attackersOf, findKing, inCheck, opposite, type ChessMove, type Color, type VariantStatus } from '@rook-and-roll/engine';
 import { uno, Uno } from '@rook-and-roll/variants';
 import { Board } from '../components/Board';
 import { ChoiceOverlay } from '../components/game/ChoiceOverlay';
 import { GameActions } from '../components/game/GameActions';
 import { boardBars } from '../components/game/PlayerBar';
-import { CheckPanel, describeAttackers, GameShell, movableText, resultText, StatusBanner } from '../components/game/ui';
+import { CheckPanel, describeAttackers, GameShell, movableText, resultScore, resultText, StatusBanner } from '../components/game/ui';
 import { UnoRules } from '../components/rules/UnoRules';
 import { CARD_COLORS, UnoCard } from '../components/uno/UnoCard';
 import { chessMoveSounds, useGameSounds, type SoundName } from '../game/sounds';
@@ -117,7 +117,7 @@ export function UnoGame({ game }: { game: GameController<State, Move> }) {
         openRules={() => setShowRules(true)}
       />
 
-      <TurnLog history={history} names={PLAYER} />
+      <TurnLog history={history} names={PLAYER} status={status} />
 
       <UnoRules open={showRules} onClose={() => setShowRules(false)} />
     </GameShell>
@@ -338,7 +338,8 @@ interface LoggedTurn {
 }
 
 /** Every turn so far: who played, the cards, and the moves. Newest first. */
-function TurnLog({ history, names: PLAYER }: { history: HistoryEntry<State, Move>[]; names: Names }) {
+function TurnLog({ history, names: PLAYER, status }: { history: HistoryEntry<State, Move>[]; names: Names; status: VariantStatus }) {
+  const score = resultScore(status);
   const turns: LoggedTurn[] = [];
   for (let i = 1; i < history.length; i++) {
     const before = history[i - 1].state;
@@ -363,6 +364,7 @@ function TurnLog({ history, names: PLAYER }: { history: HistoryEntry<State, Move
         <p className="text-stone-500">No turns yet. {PLAYER.w} starts with White: draw a card.</p>
       ) : (
         <ol className="space-y-2">
+          {score && <li className="text-center font-bold text-stone-800">{score}</li>}
           {[...turns].reverse().map((t) => (
             <li key={t.number} className="grid grid-cols-[2rem_1fr] gap-2">
               <span className="pt-0.5 tabular-nums text-stone-400">{t.number}.</span>

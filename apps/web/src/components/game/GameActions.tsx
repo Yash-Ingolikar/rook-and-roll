@@ -4,7 +4,8 @@
  * - Online: the invite link while waiting, draw offers, connection notices, Resign or Abort,
  *   Offer draw, and Rematch once the game is over.
  */
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { playSounds } from '../../game/sounds';
 import { opposite, type Color } from '@rook-and-roll/engine';
 import type { GameController } from '../../game/controller';
 import { PlayDialog } from '../PlayDialog';
@@ -95,9 +96,29 @@ function OnlinePanel({ game, names }: { game: GameController<unknown, unknown>; 
   const over = game.status.kind !== 'playing';
   const other = seat ? opposite(seat) : null;
 
+  // The moment the second player arrives: say so (and that the clock is running), with a chime.
+  const [justStarted, setJustStarted] = useState(false);
+  const wasWaiting = useRef(online.waiting);
+  useEffect(() => {
+    if (wasWaiting.current && !online.waiting && !over) {
+      setJustStarted(true);
+      playSounds(['start']);
+      const t = setTimeout(() => setJustStarted(false), 6000);
+      wasWaiting.current = online.waiting;
+      return () => clearTimeout(t);
+    }
+    wasWaiting.current = online.waiting;
+  }, [online.waiting, over]);
+  const joined = seat ? names[opposite(seat)] : names.b;
+
   return (
     <div className="space-y-2">
       {online.waiting && !over && <InviteBox url={online.inviteUrl} />}
+      {justStarted && (
+        <Notice tone="emerald">
+          {joined} joined. The game has started{game.clock ? ' and the clock is running' : ''}.
+        </Notice>
+      )}
       {!over && !online.waiting && game.legalMoves.length > 0 && <Notice tone="emerald">Your turn.</Notice>}
 
       {online.connection !== 'open' && (

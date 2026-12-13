@@ -32,6 +32,11 @@ export interface CreateOptions {
   uid: string | null;
 }
 
+/** Biggest message a browser may send. Real messages are well under 1 KB. */
+const MAX_MESSAGE_BYTES = 8 * 1024;
+/** A connection sending more than this many messages in 10 seconds is cut off (a person sends a few). */
+const MAX_MESSAGES_PER_10S = 40;
+
 /** Games nobody has touched for this long are deleted, so storage doesn't grow forever. */
 const KEEP_IDLE_GAMES_MS = 30 * 24 * 60 * 60 * 1000;
 
@@ -40,6 +45,8 @@ const randomSeed = () => crypto.getRandomValues(new Uint32Array(1))[0] || 1;
 export class GameRoom extends DurableObject<Env> {
   private room: Room | null = null;
   private loading: Promise<Room | null> | null = null;
+  /** Message counts per connection, for flood protection. Kept in memory only. */
+  private rates = new WeakMap<WebSocket, { since: number; count: number }>();
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -90,6 +97,21 @@ export class GameRoom extends DurableObject<Env> {
     return true;
   }
 
+  /**
+   * Used as a counter, not a game: the Worker keeps one of these objects per visitor IP address
+   * (named "limit:<ip>") to cap how many games one address can create. Returns false when over.
+   */
+  async rateLimit(max: number, windowMs: number): Promise<boolean> {
+    const now = Date.now();
+    const hits = ((await this.ctx.storage.get<number[]>('hits')) ?? []).filter((t) => t > now - windowMs);
+    if (hits.length >= max) return false;
+    hits.push(now);
+    await this.ctx.storage.put('hits', hits);
+    // Forget this visitor once the window has passed (see alarm()).
+    await this.ctx.storage.setAlarm(now + windowMs);
+    return true;
+  }
+
   async summary(): Promise<GameSummary | null> {
     const room = await this.load();
     return room ? room.summary(this.connectedSeats()) : null;
@@ -105,6 +127,9 @@ export class GameRoom extends DurableObject<Env> {
   }
 
   async webSocketMessage(ws: WebSocket, data: string | ArrayBuffer) {
+    const size = typeof data === 'string' ? data.length : data.byteLength;
+    if (size > MAX_MESSAGE_BYTES) return ws.close(1009, 'Message too big');
+    if (this.flooding(ws)) return ws.close(1008, 'Too many messages');
     const room = await this.load();
     if (!room) return ws.close(1011, 'No such game');
     let msg: ClientMessage;
@@ -156,7 +181,8 @@ export class GameRoom extends DurableObject<Env> {
 
   async alarm() {
     const room = await this.load();
-    if (!room) return;
+    // No game here: this object was a rate-limit counter whose window has passed.
+    if (!room) return this.ctx.storage.deleteAll();
     const now = Date.now();
     if (room.checkFlag(now)) {
       await this.save(room);
@@ -184,6 +210,18 @@ export class GameRoom extends DurableObject<Env> {
         return;
       }
     }
+  }
+
+  /** True when this connection has sent too many messages lately. */
+  private flooding(ws: WebSocket): boolean {
+    const now = Date.now();
+    const r = this.rates.get(ws);
+    if (!r || now - r.since > 10_000) {
+      this.rates.set(ws, { since: now, count: 1 });
+      return false;
+    }
+    r.count++;
+    return r.count > MAX_MESSAGES_PER_10S;
   }
 
   private sendHistory(ws: WebSocket, room: Room, seat: Color | null) {

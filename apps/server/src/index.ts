@@ -19,10 +19,18 @@ import type { Env } from './env';
 
 export { GameRoom } from './room';
 
+/** Games one IP address may start per 10 minutes. Plenty for people, a wall for scripts. */
+const CREATE_LIMIT = { max: 20, windowMs: 10 * 60 * 1000 };
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
     const path = url.pathname.replace(/\/+$/, '');
+
+    // Browsers on other websites may not use this API (a page elsewhere can't start or join games
+    // in a visitor's name). Requests without an Origin (not from a browser page) carry no
+    // visitor's identity, so they need no such check.
+    if (path.startsWith('/api/') && !allowedOrigin(request, url)) return json({ error: 'Forbidden.' }, 403);
 
     if (path === '/api/games' && request.method === 'POST') return createGame(request, env);
 
@@ -47,6 +55,13 @@ export default {
 } satisfies ExportedHandler<Env>;
 
 async function createGame(request: Request, env: Env): Promise<Response> {
+  const ip = request.headers.get('CF-Connecting-IP') ?? 'unknown';
+  const limiter = env.GAME_ROOM.get(env.GAME_ROOM.idFromName(`limit:${ip}`));
+  if (!(await limiter.rateLimit(CREATE_LIMIT.max, CREATE_LIMIT.windowMs))) {
+    return json({ error: 'Too many new games from your network. Try again in a few minutes.' }, 429);
+  }
+
+  if (Number(request.headers.get('Content-Length') ?? 0) > 4096) return json({ error: 'Too big.' }, 413);
   let body: Partial<CreateGameRequest>;
   try {
     body = await request.json();
@@ -69,6 +84,18 @@ async function createGame(request: Request, env: Env): Promise<Response> {
     if (token) return json({ id, seat: color, token } satisfies CreateGameResponse, 201);
   }
   return json({ error: 'Could not start a game. Try again.' }, 503);
+}
+
+/** Same site, or a local development address. */
+function allowedOrigin(request: Request, url: URL): boolean {
+  const origin = request.headers.get('Origin');
+  if (!origin) return true;
+  try {
+    const o = new URL(origin);
+    return o.host === url.host || o.hostname === 'localhost' || o.hostname === '127.0.0.1';
+  } catch {
+    return false;
+  }
 }
 
 function json(data: unknown, status = 200): Response {

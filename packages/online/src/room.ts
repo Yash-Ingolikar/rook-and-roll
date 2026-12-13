@@ -14,6 +14,7 @@ import {
   flagged,
   flagTime,
   newClock,
+  startClock,
   opposite,
   stopClock,
   timeControlById,
@@ -156,6 +157,10 @@ export class Room {
     if (!free || !this.playing) return { seat: null, token: null, changed: false };
     const seat = Room.newSeat(name, uid);
     this.record.seats[free] = seat;
+    // Both seats filled: the game starts, and so does the first player's clock.
+    if (this.record.clock && this.record.seats.w && this.record.seats.b && this.record.moves.length === 0) {
+      this.record.clock = startClock(this.record.clock, clockSideOf(this.variant, this.state), now);
+    }
     this.touch(now);
     return { seat: free, token: seat.token, changed: true };
   }
@@ -164,7 +169,8 @@ export class Room {
   checkFlag(now: number): boolean {
     const clock = this.record.clock;
     if (!clock || !this.playing || !flagged(clock, now)) return false;
-    this.record.result = this.variant.timeout(this.state);
+    // Ran out of time before the opponent ever acted: the game is called off, nobody wins.
+    this.record.result = this.canAbort() ? { kind: 'draw', reason: 'game aborted' } : this.variant.timeout(this.state);
     this.record.clock = stopClock(clock, now);
     this.record.drawOffer = null;
     this.touch(now);

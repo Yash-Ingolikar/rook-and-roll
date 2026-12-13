@@ -7,7 +7,7 @@ import type { Board, ChessMove, VariantStatus } from '@rook-and-roll/engine';
 import { useSettings } from '../settings';
 import type { HistoryEntry } from './controller';
 
-export type SoundName = 'move' | 'capture' | 'check' | 'evolve' | 'end' | 'card' | 'reverse' | 'claim';
+export type SoundName = 'move' | 'capture' | 'check' | 'evolve' | 'end' | 'card' | 'reverse' | 'claim' | 'start';
 
 let ctx: AudioContext | null = null;
 
@@ -71,6 +71,10 @@ const RECIPES: Record<SoundName, (a: AudioContext, t: number) => void> = {
   evolve: (a, t) => {
     [523, 659, 784, 1047].forEach((f, i) => tone(a, t + i * 0.06, f, 0.22, 0.12));
     tone(a, t + 0.24, 2093, 0.35, 0.05);
+  },
+  // Online: your opponent has joined and the game is on. Three bright rising notes.
+  start: (a, t) => {
+    [523, 784, 1047].forEach((f, i) => tone(a, t + i * 0.09, f, 0.25, 0.12, 'triangle'));
   },
   // A soft major chord.
   end: (a, t) => {

@@ -74,18 +74,31 @@ export function Button({ children, variant = 'dark', ...props }: React.ButtonHTM
   );
 }
 
-/** One line saying whose turn it is, or how the game ended. Green once the game is over. */
+/** One line saying whose turn it is, or how the game ended (with the score, 1-0). Green once the game is over. */
 export function StatusBanner({ status, children }: { status: VariantStatus; children: React.ReactNode }) {
+  const score = resultScore(status);
   return (
     <div
-      className={`rounded-xl px-4 py-3 text-lg font-bold ${
+      className={`flex items-center justify-between gap-3 rounded-xl px-4 py-3 text-lg font-bold ${
         status.kind === 'playing' ? 'bg-white text-stone-800 shadow-sm' : 'bg-emerald-600 text-white'
       }`}
       role="status"
     >
-      {children}
+      <span>{children}</span>
+      {score && <span className="shrink-0 rounded-lg bg-white/20 px-2.5 py-0.5 font-mono text-xl tabular-nums">{score}</span>}
     </div>
   );
+}
+
+/**
+ * The result in chess notation: 1-0 (White wins), 0-1 (Black wins), ½-½ (draw). "White" is the
+ * player who started as White, even after UNO Chess Reverses. No score for an aborted game or one
+ * still going.
+ */
+export function resultScore(status: VariantStatus): string | null {
+  if (status.kind === 'won') return status.winner === 'w' ? '1-0' : '0-1';
+  if (status.kind === 'draw') return status.reason === 'game aborted' ? null : '½-½';
+  return null;
 }
 
 /** "the Rook on a1 using its phase, and the Knight on f6" */
@@ -112,8 +125,9 @@ export function movableText(board: Board, squares: number[]): string {
   return squares.map((s) => `${PIECE_NAMES[board[s]!.kind]} ${squareName(s)}`).join(', ');
 }
 
-/** Classic two-column move list: White's move, Black's move. */
-export function MoveList({ moves, empty }: { moves: string[]; empty: string }) {
+/** Classic two-column move list: White's move, Black's move, and the result (1-0) at the end. */
+export function MoveList({ moves, empty, status }: { moves: string[]; empty: string; status?: VariantStatus }) {
+  const score = status ? resultScore(status) : null;
   const rows: [string, string?][] = [];
   moves.forEach((text, i) => {
     if (i % 2 === 0) rows.push([text]);
@@ -132,6 +146,7 @@ export function MoveList({ moves, empty }: { moves: string[]; empty: string }) {
               <span>{b ?? ''}</span>
             </li>
           ))}
+          {score && <li className="col-span-3 pt-1 text-center font-bold text-stone-800">{score}</li>}
         </ol>
       )}
     </div>
@@ -141,6 +156,6 @@ export function MoveList({ moves, empty }: { moves: string[]; empty: string }) {
 /** "White wins by checkmate", "Draw: stalemate" */
 export function resultText(status: VariantStatus, names: { w: string; b: string }): string {
   if (status.kind === 'won') return `${names[status.winner]} wins by ${status.reason}`;
-  if (status.kind === 'draw') return `Draw: ${status.reason}`;
+  if (status.kind === 'draw') return status.reason === 'game aborted' ? 'Game aborted' : `Draw by ${status.reason}`;
   return '';
 }

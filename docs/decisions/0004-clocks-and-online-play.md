@@ -3,8 +3,10 @@
 Date: 2026-12-13
 
 - Clock presets 1+0, 3+2, 5+0, 5+5, 10+0, chosen by Yash. Clocks work in local games too.
-- The clock starts at the first action of the game, not when the page opens, so nobody loses time
-  while the opponent is still opening the link.
+- On one screen the clock starts at the first action. Online, White's clock starts the moment the
+  second player joins (Yash, 13 Dec), with a "joined, the game has started" notice. Running out of
+  time before the opponent ever acted aborts the game instead of losing it.
+- Results are shown as 1-0, 0-1 or ½-½ (Yash, 13 Dec); aborted games have no score.
 - `Variant.clockSide` (optional) says whose clock runs. UNO Chess returns the army to move, so a
   Reverse swaps clocks along with armies (per the rulebook).
 - The increment is added once per turn (when the side to act changes), not once per action, so UNO

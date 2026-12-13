@@ -93,7 +93,7 @@ export function TerritoryGame({ game }: { game: GameController<Territory.Territo
         openRules={() => setShowRules(true)}
       />
 
-      <MoveList moves={game.moves.map(territory.moveText)} empty="No moves yet. White starts, and no square is owned." />
+      <MoveList status={status} moves={game.moves.map(territory.moveText)} empty="No moves yet. White starts, and no square is owned." />
 
       <TerritoryRules open={showRules} onClose={() => setShowRules(false)} />
     </GameShell>

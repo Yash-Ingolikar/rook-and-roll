@@ -87,32 +87,48 @@ describe('Room moves', () => {
 });
 
 describe('Room clocks', () => {
-  it('starts the clock on the first move and adds the increment when the turn passes', () => {
+  it("starts White's clock the moment the second player joins", () => {
+    const creator = Room.newSeat('Ana');
+    const room = Room.create({ id: 'abcdefghjk', variant: 'evolution', timeControl: '3+2', seed: 1, now: T0, seats: { w: creator } });
+    expect(room.record.clock!.running).toBeNull();
+    room.join(null, 'Ben', null, T0 + 7000);
+    expect(room.record.clock).toMatchObject({ running: 'w', since: T0 + 7000 });
+  });
+
+  it('charges the time used and adds the increment when the turn passes', () => {
     const { room } = newRoom('3+2');
     room.act('w', move(room, 'e2', 'e4'), T0 + 5000);
-    expect(room.record.clock).toMatchObject({ running: 'b', since: T0 + 5000, remaining: { w: 180_000, b: 180_000 } });
+    expect(room.record.clock).toMatchObject({ running: 'b', since: T0 + 5000, remaining: { w: 177_000, b: 180_000 } });
     room.act('b', move(room, 'e7', 'e5'), T0 + 15_000);
     expect(room.record.clock!.remaining.b).toBe(172_000);
-    expect(room.nextFlagTime()).toBe(T0 + 15_000 + 180_000);
+    expect(room.nextFlagTime()).toBe(T0 + 15_000 + 177_000);
   });
 
   it('ends the game on time with the variant timeout rule', () => {
     const { room } = newRoom('1+0');
     room.act('w', move(room, 'e2', 'e4'), T0);
-    expect(room.checkFlag(T0 + 59_000)).toBe(false);
-    expect(room.checkFlag(T0 + 60_000)).toBe(true);
-    expect(room.status()).toEqual({ kind: 'won', winner: 'w', reason: 'timeout' });
+    room.act('b', move(room, 'e7', 'e5'), T0 + 1000);
+    expect(room.checkFlag(T0 + 60_000)).toBe(false);
+    expect(room.checkFlag(T0 + 61_000)).toBe(true);
+    expect(room.status()).toEqual({ kind: 'won', winner: 'b', reason: 'timeout' });
     expect(room.record.clock!.running).toBeNull();
     expect(room.nextFlagTime()).toBeNull();
+  });
+
+  it('calls the game off when a player runs out of time before the opponent ever acted', () => {
+    const { room } = newRoom('1+0');
+    expect(room.checkFlag(T0 + 60_000)).toBe(true);
+    expect(room.status()).toEqual({ kind: 'draw', reason: 'game aborted' });
   });
 
   it('refuses a move that arrives after the flag', () => {
     const { room } = newRoom('1+0');
     room.act('w', move(room, 'e2', 'e4'), T0);
-    const late = room.act('b', move(room, 'e7', 'e5'), T0 + 61_000);
+    room.act('b', move(room, 'e7', 'e5'), T0);
+    const late = room.act('w', move(room, 'd2', 'd4'), T0 + 61_000);
     expect(late).toMatchObject({ ok: true, changed: true });
-    expect(room.record.moves).toHaveLength(1);
-    expect(room.status().kind).toBe('won');
+    expect(room.record.moves).toHaveLength(2);
+    expect(room.status()).toEqual({ kind: 'won', winner: 'b', reason: 'timeout' });
   });
 
   it('runs the army clock in UNO Chess, so a Reverse swaps clocks along with armies', () => {
