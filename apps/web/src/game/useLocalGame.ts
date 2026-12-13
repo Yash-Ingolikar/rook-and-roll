@@ -33,6 +33,7 @@ import {
 } from '@rook-and-roll/engine';
 import { useAuth } from '../auth';
 import { think } from '../bot/client';
+import { waitForIdle } from './sceneGate';
 import type { BotControls, GameController, HistoryEntry } from './controller';
 
 export type { HistoryEntry } from './controller';
@@ -151,8 +152,13 @@ export function useLocalGame<State, Move>(variant: Variant<State, Move>, options
       const wait = (a.reason === 'only-move' ? BOT_FORCED_DELAY_MS : BOT_MIN_DELAY_MS) - (Date.now() - started);
       timer = setTimeout(() => {
         if (cancelled) return;
-        setThinking(false);
-        play(move);
+        // On the 3D board, let the last capture finish before the bot answers. Only the bot's
+        // clock runs while it waits; other boards never make it wait.
+        void waitForIdle().then(() => {
+          if (cancelled) return;
+          setThinking(false);
+          play(move);
+        });
       }, Math.max(0, wait));
     });
     return () => {
