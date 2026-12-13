@@ -16,10 +16,11 @@ This page is the short version that lives with the code.
 | Online play rules (seats, moves, clocks, draws, rematch) | `packages/online` | Done |
 | Game server (Cloudflare Worker + one Durable Object per game) | `apps/server` | Done |
 | Login (Firebase Auth with Google; guests by name and share link) | `apps/web/src/auth`, `apps/server` | Done |
-| Database for friends (Cloudflare D1 with Drizzle) | `apps/server` | Next |
+| Friends list and challenges (Cloudflare D1, plain SQL migrations) | `apps/server/src/friends`, `migrations/` | Done |
 | Ratings, leaderboards, matchmaking | `apps/server` | Later |
 
-See [online-play.md](online-play.md) for how online games, clocks and sign-in work.
+See [online-play.md](online-play.md) for how online games, clocks and sign-in work, and
+[friends.md](friends.md) for friends and challenges.
 
 ## Rules every variant follows
 
