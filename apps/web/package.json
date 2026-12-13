@@ -12,7 +12,6 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@react-three/drei": "^10.7.9",
     "@react-three/fiber": "^9.8.2",
     "@rook-and-roll/bot": "0.1.0",
     "@rook-and-roll/engine": "0.1.0",

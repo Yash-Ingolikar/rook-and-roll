@@ -2,9 +2,9 @@
  * The camera: starts behind one army at a 3/4 angle, can be dragged round (within limits, never
  * under the board) and zoomed, and glides to another side or back to the start when asked.
  */
-import { useEffect, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
-import { OrbitControls } from '@react-three/drei';
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { Spherical, Vector3 } from 'three';
 import type { Color } from '@rook-and-roll/engine';
 
@@ -23,11 +23,36 @@ export function startPosition(side: Color): [number, number, number] {
 }
 
 export function CameraRig({ side, resetKey, onUserMove }: { side: Color; resetKey: number; onUserMove(): void }) {
-  const controls = useRef<React.ComponentRef<typeof OrbitControls>>(null);
-  const { camera, invalidate } = useThree();
+  const { camera, gl, invalidate } = useThree();
+  const userMove = useRef(onUserMove);
+  userMove.current = onUserMove;
   /** Where the camera is gliding to, or null when it is where it should be. */
   const goal = useRef<{ azimuth: number; polar?: number; distance?: number } | null>(null);
-
+  const controls = useMemo(() => {
+    const c = new OrbitControls(camera, gl.domElement);
+    c.enablePan = false;
+    c.enableDamping = false;
+    c.minPolarAngle = MIN_POLAR;
+    c.maxPolarAngle = MAX_POLAR;
+    c.minDistance = 7;
+    c.maxDistance = 16;
+    return c;
+  }, [camera, gl]);
+  useEffect(() => {
+    const onChange = () => invalidate();
+    // A drag takes over from any glide in progress.
+    const onStart = () => {
+      goal.current = null;
+      userMove.current();
+    };
+    controls.addEventListener('change', onChange);
+    controls.addEventListener('start', onStart);
+    return () => {
+      controls.removeEventListener('change', onChange);
+      controls.removeEventListener('start', onStart);
+      controls.dispose();
+    };
+  }, [controls, invalidate]);
   useEffect(() => {
     goal.current = { azimuth: sideAzimuth(side) };
     invalidate();
@@ -56,27 +81,11 @@ export function CameraRig({ side, resetKey, onUserMove }: { side: Color; resetKe
     if (g.distance !== undefined) s.radius += (g.distance - s.radius) * k;
     camera.position.setFromSpherical(s);
     camera.lookAt(0, 0, 0);
-    controls.current?.update();
+    controls.update();
     const close = Math.abs(dAz) < 0.002 && (g.polar === undefined || Math.abs(g.polar - s.phi) < 0.002) && (g.distance === undefined || Math.abs(g.distance - s.radius) < 0.01);
     if (close) goal.current = null;
     invalidate();
   });
 
-  return (
-    <OrbitControls
-      ref={controls}
-      makeDefault
-      enablePan={false}
-      minPolarAngle={MIN_POLAR}
-      maxPolarAngle={MAX_POLAR}
-      minDistance={7}
-      maxDistance={16}
-      enableDamping={false}
-      onStart={() => {
-        // A drag takes over from any glide in progress.
-        goal.current = null;
-        onUserMove();
-      }}
-    />
-  );
+  return null;
 }

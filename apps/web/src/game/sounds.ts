@@ -7,7 +7,7 @@ import type { Board, ChessMove, VariantStatus } from '@rook-and-roll/engine';
 import { useSettings } from '../settings';
 import type { HistoryEntry } from './controller';
 
-export type SoundName = 'move' | 'capture' | 'check' | 'evolve' | 'end' | 'card' | 'reverse' | 'claim' | 'start';
+export type SoundName = 'move' | 'capture' | 'check' | 'evolve' | 'end' | 'card' | 'reverse' | 'claim' | 'start' | 'clang' | 'twang' | 'boom';
 
 let ctx: AudioContext | null = null;
 
@@ -90,6 +90,22 @@ const RECIPES: Record<SoundName, (a: AudioContext, t: number) => void> = {
     tone(a, t + 0.02, 1175, 0.14, 0.1, 'triangle');
     tone(a, t + 0.08, 1568, 0.22, 0.1, 'triangle');
   },
+  // 3D Chess fights. Swords meet: a bright metallic ring.
+  clang: (a, t) => {
+    noise(a, t, 0.05, 'highpass', 3500, 0.7);
+    tone(a, t, 1860, 0.25, 0.08, 'triangle');
+    tone(a, t, 2490, 0.2, 0.05, 'triangle');
+  },
+  // A bowstring lets go.
+  twang: (a, t) => {
+    tone(a, t, 196, 0.22, 0.2, 'sawtooth');
+    noise(a, t + 0.02, 0.12, 'bandpass', 1200, 0.4, 3000);
+  },
+  // A cannon fires: a low thump and a rumble.
+  boom: (a, t) => {
+    tone(a, t, 70, 0.4, 0.5);
+    noise(a, t, 0.45, 'lowpass', 500, 1, 120);
+  },
 };
 
 /** Seconds from the previous sound to this one, when not the usual 0.2: a claim follows the move closely. */
@@ -148,5 +164,15 @@ export function chessMoveSounds(before: Board, after: Board, move: ChessMove, ch
   const now = after.find((p) => p?.id === id);
   if (now && now.level > move.level) sounds.push('evolve');
   if (check) sounds.push('check');
+  return sounds;
+}
+
+/**
+ * 3D Chess: a capture sounds like its fight (bow for archers, cannon for cannons, swords for the
+ * rest); everything else as in normal chess.
+ */
+export function chess3dMoveSounds(before: Board, after: Board, move: ChessMove, check: boolean): SoundName[] {
+  const sounds = chessMoveSounds(before, after, move, check);
+  if (move.captured) sounds[0] = move.piece === 'b' ? 'twang' : move.piece === 'r' ? 'boom' : 'clang';
   return sounds;
 }
