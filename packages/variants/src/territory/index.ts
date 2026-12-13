@@ -7,14 +7,15 @@ import {
   START_FEN,
   STANDARD_RULES,
   type ChessMove,
-  type Color,
   type Variant,
   type VariantStatus,
 } from '@rook-and-roll/engine';
-import { applyTerritoryMove, material, score, setupTerritory, territoryStatus, WIN_SQUARES, type TerritoryState } from './rules';
+import { territoryBot } from './bot';
+import { applyTerritoryMove, setupTerritory, territoryStatus, WIN_SQUARES, type TerritoryState } from './rules';
 
 export * from './rules';
 export * from './rulebook';
+export * from './bot';
 
 export type TerritoryMove = ChessMove;
 
@@ -38,17 +39,6 @@ function status(state: TerritoryState): VariantStatus {
   }
 }
 
-/** Squares are worth about half a pawn each, plus material, plus a push towards 33. */
-function evaluate(state: TerritoryState, player: Color): number {
-  const sc = score(state);
-  const mine = sc[player];
-  const theirs = sc[opposite(player)];
-  const squares = (mine - theirs) * 50;
-  const race = (Math.max(0, mine - 24) ** 2 - Math.max(0, theirs - 24) ** 2) * 20;
-  const mat = (material(state, player) - material(state, opposite(player))) * 100;
-  return squares + race + mat;
-}
-
 export const territory: Variant<TerritoryState, TerritoryMove> = {
   meta: {
     id: 'territory',
@@ -70,5 +60,5 @@ export const territory: Variant<TerritoryState, TerritoryMove> = {
   viewFor: (state) => state,
   moveText: chessMoveText,
   sameMove: sameChessMove,
-  bot: { evaluate, search: 'minimax' },
+  bot: territoryBot,
 };

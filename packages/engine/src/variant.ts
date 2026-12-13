@@ -13,6 +13,8 @@
  *   network and saved.
  */
 
+import type { Rng } from './random';
+
 export type Color = 'w' | 'b';
 
 /** How a finished game ended, or that it is still going. */
@@ -41,18 +43,45 @@ export interface SetupOptions {
   seed: number;
 }
 
-/** What the bot needs from a variant on top of the rules. Every variant must supply it. */
-export interface BotHints<State> {
+/**
+ * What the bot needs from a variant on top of the rules. Every variant must supply it.
+ *
+ * Only `evaluate` and `search` are required: the search in packages/bot plays any variant from
+ * them and the `Variant` rules. The optional hints make it faster and stronger. See docs/bot.md.
+ */
+export interface BotHints<State, Move = unknown> {
   /**
    * Static evaluation from `player`'s point of view: higher is better for `player`.
-   * Roughly in centipawns (a pawn is about 100) so difficulty settings behave the same across variants.
+   * In centipawns (a pawn is about 100) so difficulty settings behave the same across variants.
+   * Never called on a finished game: the search scores wins, losses and draws itself.
    */
   evaluate(state: State, player: Color): number;
   /**
-   * "minimax" for games where both players see everything and nothing is random.
-   * "mcts" for games with hidden cards or dice.
+   * "minimax" when both players see everything: the bot searches the real game.
+   * "sampled" when part of the state is hidden (a deck order): the bot fills in the hidden part
+   * with `determinize` several times, searches each guess as if it were the real game and plays
+   * the move that does best on average.
    */
-  search: 'minimax' | 'mcts';
+  search: 'minimax' | 'sampled';
+  /**
+   * Optional: a quick guess at how good a move is, used to search the best-looking moves first
+   * (alpha-beta prunes far more when good moves come first). Higher first. Captures of valuable
+   * pieces by cheap ones are the classic first choice.
+   */
+  moveOrder?(state: State, move: Move): number;
+  /**
+   * Optional: moves the search keeps following after its depth runs out, so it never stops in
+   * the middle of an exchange (a "quiescence search"). Usually captures and promotions. Also
+   * return true for cheap choices that must be resolved before a position can be judged (UNO
+   * Chess picking a card).
+   */
+  isNoisy?(state: State, move: Move): boolean;
+  /**
+   * Required when `search` is "sampled": a full state that `player` can't tell apart from
+   * `view` (what `viewFor(state, player)` returned), with every hidden part filled in at random
+   * from `rng`. Must be pure: same input, same output.
+   */
+  determinize?(view: State, player: Color, rng: Rng): State;
 }
 
 export interface Variant<State, Move> {
@@ -91,7 +120,7 @@ export interface Variant<State, Move> {
   moveText(move: Move): string;
   /** True when two moves are the same move (used to match a move a player sent against legalMoves). */
   sameMove(a: Move, b: Move): boolean;
-  bot: BotHints<State>;
+  bot: BotHints<State, Move>;
 }
 
 /** A variant with its types erased, for registries and catalogue lists. */

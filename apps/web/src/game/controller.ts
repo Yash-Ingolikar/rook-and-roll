@@ -3,6 +3,7 @@
  * (`useLocalGame`) or online (`useOnlineGame`). Pages draw the board and panels from it and never
  * need to know where the moves come from.
  */
+import type { BotLevel } from '@rook-and-roll/bot';
 import type { ClockState, Color, Variant, VariantStatus } from '@rook-and-roll/engine';
 import type { PublicGame } from '@rook-and-roll/online';
 
@@ -48,12 +49,25 @@ export interface OnlineControls {
   rematch(): void;
 }
 
+/** What only games against the bot have (they are always on this device). */
+export interface BotControls {
+  /** The bot's seat ("w" = the player who started as White). The person has the other one. */
+  seat: Color;
+  level: BotLevel;
+  /** True while the bot is working out its move. */
+  thinking: boolean;
+  /** Offer the bot a draw. Returns true when it accepts, and the game then ends as a draw. */
+  offerDraw(): boolean;
+  /** Set when the bot could not choose a move (a bug): the page shows it and the game can go on by Undo or New game. */
+  error: string | null;
+}
+
 export interface GameController<State, Move> {
   variant: Variant<State, Move>;
   state: State;
   lastMove: Move | null;
   status: VariantStatus;
-  /** Moves you may play now: empty when it is not your turn (online) or the game is over. */
+  /** Moves you may play now: empty when it is not your turn (online, or the bot's turn) or the game is over. */
   legalMoves: Move[];
   moves: Move[];
   history: HistoryEntry<State, Move>[];
@@ -65,4 +79,5 @@ export interface GameController<State, Move> {
   names: Record<Color, string> | null;
   local: LocalControls | null;
   online: OnlineControls | null;
+  bot: BotControls | null;
 }

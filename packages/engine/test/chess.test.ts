@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
   checkersOf,
+  chessEval,
+  chessMoveOrder,
+  chessMoveText,
+  isNoisyChessMove,
+  legalChessMoves,
   chessStatus,
   findMove,
   fromFen,
@@ -114,5 +119,28 @@ describe('seeded random', () => {
   it('shuffles without losing or duplicating items', () => {
     const [deck] = shuffle([1, 2, 3, 4, 5, 6, 7, 8], { seed: 7 });
     expect([...deck].sort()).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+  });
+});
+
+describe('bot helpers', () => {
+  it('legal moves come back as a fresh list each time (they are cached per state)', () => {
+    const s = fromFen(START_FEN);
+    const a = legalChessMoves(s);
+    a.length = 0;
+    expect(legalChessMoves(s)).toHaveLength(20);
+  });
+
+  it('chessEval is material plus placement, from either side', () => {
+    expect(chessEval(fromFen(START_FEN).board, 'w')).toBe(0);
+    const up = fromFen('4k3/8/8/8/8/8/8/3QK3 w - - 0 1').board;
+    expect(chessEval(up, 'w')).toBeGreaterThan(800);
+    expect(chessEval(up, 'b')).toBe(-chessEval(up, 'w'));
+  });
+
+  it('orders captures of valuable pieces by cheap ones first', () => {
+    const s = fromFen('4k3/8/8/3q4/2P5/8/8/3RK3 w - - 0 1');
+    const order = legalChessMoves(s).sort((x, y) => chessMoveOrder(y) - chessMoveOrder(x));
+    expect(chessMoveText(order[0])).toBe('cxd5');
+    expect(isNoisyChessMove(order[0])).toBe(true);
   });
 });

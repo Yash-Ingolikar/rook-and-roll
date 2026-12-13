@@ -11,7 +11,7 @@ This page is the short version that lives with the code.
 | Rules engine and `Variant` interface | `packages/engine` | Done |
 | Variant plugins | `packages/variants` | Evolution, UNO and Territory Chess done |
 | Website (catalogue, 2D board, local and online play) | `apps/web` | Done |
-| Bot (minimax / MCTS in a Web Worker) | `packages/bot` | Next |
+| Bot (one search for every variant, in a Web Worker) | `packages/bot`, `apps/web/src/bot` | Done |
 | Chess clocks (local and online) | `packages/engine/src/clock.ts` | Done |
 | Online play rules (seats, moves, clocks, draws, rematch) | `packages/online` | Done |
 | Game server (Cloudflare Worker + one Durable Object per game) | `apps/server` | Done |
@@ -19,7 +19,8 @@ This page is the short version that lives with the code.
 | Database for friends (Cloudflare D1 with Drizzle) | `apps/server` | Next |
 | Ratings, leaderboards, matchmaking | `apps/server` | Later |
 
-See [online-play.md](online-play.md) for how online games, clocks and sign-in work.
+See [online-play.md](online-play.md) for how online games, clocks and sign-in work, and
+[bot.md](bot.md) for how the bot thinks and how a variant makes it play well.
 
 ## Rules every variant follows
 
@@ -28,7 +29,8 @@ See [online-play.md](online-play.md) for how online games, clocks and sign-in wo
 - All randomness comes from the seeded generator in `packages/engine/src/random.ts`, stored in the state.
   The server and both players then replay a game identically from its seed and move list.
 - Secrets (a player's cards) are removed by `viewFor` before a state is sent to the other player.
-- Every variant ships with `bot` hints, so the bot can play every mode.
+- Every variant ships with `bot` hints (at least an `evaluate` function), so the bot can play every mode.
+  The bot only ever sees `viewFor(state, botSeat)`.
 
 ## Shared chess rules
 

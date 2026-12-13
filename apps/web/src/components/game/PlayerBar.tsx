@@ -82,7 +82,8 @@ export function PlayerBar({
 }
 
 /**
- * The strips for the top and bottom of the board, or nothing for an untimed game on one screen.
+ * The strips for the top and bottom of the board, or nothing for an untimed game between two
+ * people on one screen. Against the bot they show who is who and when the bot is thinking.
  * `seatOfArmy` says which player moves an army now (UNO Chess swaps them); `names` are the page's
  * own player names, replaced by the real names online.
  */
@@ -93,7 +94,7 @@ export function boardBars(
   seatOfArmy: (army: Color) => Color = (army) => army,
   detailOf?: (army: Color) => string,
 ): { top?: React.ReactNode; bottom?: React.ReactNode } {
-  if (!game.clock && !game.online) return {};
+  if (!game.clock && !game.online && !game.bot) return {};
   const acting = game.status.kind === 'playing' ? clockSideOf(game.variant, game.state) : null;
   const bar = (army: Color) => {
     const seat = seatOfArmy(army);
@@ -102,10 +103,10 @@ export function boardBars(
       <PlayerBar
         army={army}
         name={(game.names ?? names)[seat]}
-        detail={detailOf?.(army)}
+        detail={game.bot?.thinking && game.bot.seat === seat ? 'Thinking…' : detailOf?.(army)}
         clock={game.clock}
         active={acting === army}
-        you={!!online && online.seat === seat}
+        you={(!!online && online.seat === seat) || (!!game.bot && game.bot.seat !== seat)}
         connected={online ? !!online.game.seats[seat]?.connected : undefined}
       />
     );

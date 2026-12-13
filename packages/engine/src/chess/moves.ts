@@ -1,5 +1,5 @@
 import { fileOf, findKing, levelFor, opposite, positionKey, rankOf, sqAt, step } from './board';
-import type { Board, ChessMove, ChessState, ChessStatus, Color, Kind, Piece, Square } from './types';
+import type { Board, ChessMove, ChessState, ChessStatus, Color, Piece, Square } from './types';
 
 /**
  * Standard chess move generation, with hooks so a variant can add or restrict moves without
@@ -57,43 +57,51 @@ export function isAttacked(board: Board, target: Square, by: Color, rules: Chess
   return standardAttack(board, target, by) || !!rules.extraAttacks?.(board, target, by);
 }
 
+/** Squares a knight (or King) on each square reaches, worked out once. */
+const KNIGHT_FROM: Square[][] = [];
+const KING_FROM: Square[][] = [];
+/** For each square, the squares along each line out of it (ORTHO lines first, then DIAG), nearest first. */
+const RAYS: Square[][][] = [];
+for (let sq = 0; sq < 64; sq++) {
+  KNIGHT_FROM.push(KNIGHT.map(([df, dr]) => step(sq, df, dr)).filter((t): t is Square => t !== null));
+  KING_FROM.push(ALL_DIRS.map(([df, dr]) => step(sq, df, dr)).filter((t): t is Square => t !== null));
+  RAYS.push(
+    [...ORTHO, ...DIAG].map(([df, dr]) => {
+      const ray: Square[] = [];
+      for (let t = step(sq, df, dr); t !== null; t = step(t, df, dr)) ray.push(t);
+      return ray;
+    }),
+  );
+}
+
 /** Is `target` attacked by `by` using normal chess capture patterns only? */
 export function standardAttack(board: Board, target: Square, by: Color): boolean {
-  const pawnDr = by === 'w' ? -1 : 1; // look back towards the attacking pawn
-  for (const df of [-1, 1]) {
-    const s = step(target, df, pawnDr);
-    if (s !== null) {
-      const p = board[s];
+  // Pawns: look back towards the attacking pawn, one rank behind the target and one file aside.
+  const pawnRank = rankOf(target) + (by === 'w' ? -1 : 1);
+  if (pawnRank >= 0 && pawnRank < 8) {
+    const f = fileOf(target);
+    for (const pf of [f - 1, f + 1]) {
+      if (pf < 0 || pf > 7) continue;
+      const p = board[pawnRank * 8 + pf];
       if (p && p.color === by && p.kind === 'p') return true;
     }
   }
-  for (const [df, dr] of KNIGHT) {
-    const s = step(target, df, dr);
-    if (s !== null) {
-      const p = board[s];
-      if (p && p.color === by && p.kind === 'n') return true;
-    }
+  for (const s of KNIGHT_FROM[target]) {
+    const p = board[s];
+    if (p && p.color === by && p.kind === 'n') return true;
   }
-  for (const [df, dr] of ALL_DIRS) {
-    const s = step(target, df, dr);
-    if (s !== null) {
-      const p = board[s];
-      if (p && p.color === by && p.kind === 'k') return true;
-    }
+  for (const s of KING_FROM[target]) {
+    const p = board[s];
+    if (p && p.color === by && p.kind === 'k') return true;
   }
-  for (const [dirs, kinds] of [
-    [ORTHO, ['r', 'q']],
-    [DIAG, ['b', 'q']],
-  ] as const) {
-    for (const [df, dr] of dirs) {
-      for (let n = 1; n < 8; n++) {
-        const s = step(target, df, dr, n);
-        if (s === null) break;
-        const p = board[s];
-        if (!p) continue;
-        if (p.color === by && (kinds as readonly Kind[]).includes(p.kind)) return true;
-        break;
-      }
+  const rays = RAYS[target];
+  for (let d = 0; d < 8; d++) {
+    const straight = d < 4; // ORTHO lines first: Rooks and Queens; then DIAG: Bishops and Queens
+    for (const s of rays[d]) {
+      const p = board[s];
+      if (!p) continue;
+      if (p.color === by && (p.kind === 'q' || p.kind === (straight ? 'r' : 'b'))) return true;
+      break;
     }
   }
   return false;
@@ -266,6 +274,14 @@ export function pseudoMovesFrom(state: ChessState, from: Square, rules: ChessRul
 
 /** Applies a move without checking legality. Returns a new state; the input is not changed. */
 export function applyChessMove<S extends ChessState>(state: S, m: ChessMove, rules: ChessRules = STANDARD_RULES): S {
+  return applyMoveInner(state, m, rules, true);
+}
+
+/**
+ * `applyChessMove`, optionally without the repetition keys (`keys` is left empty). Building a key
+ * is the slowest part of a move, and the legality test only needs the board.
+ */
+function applyMoveInner<S extends ChessState>(state: S, m: ChessMove, rules: ChessRules, withKeys: boolean): S {
   const board = state.board.slice();
   const mover = board[m.from];
   if (!mover) throw new Error('No piece on the from-square');
@@ -320,8 +336,10 @@ export function applyChessMove<S extends ChessState>(state: S, m: ChessMove, rul
     fullmove: state.fullmove + (state.turn === 'b' ? 1 : 0),
     keys: [],
   };
-  const key = positionKey(next);
-  next.keys = irreversible ? [key] : [...state.keys, key];
+  if (withKeys) {
+    const key = positionKey(next);
+    next.keys = irreversible ? [key] : [...state.keys, key];
+  }
   return next;
 }
 
@@ -336,15 +354,16 @@ function clearRookRight(c: ChessState['castling'], s: Square) {
 export function legalMovesFrom(state: ChessState, from: Square, rules: ChessRules = STANDARD_RULES): ChessMove[] {
   const p = state.board[from];
   if (!p || p.color !== state.turn) return [];
-  const seen = new Set<string>();
+  const seen = new Set<number>();
   return pseudoMovesFrom(state, from, rules).filter((m) => {
     // A square reachable by both a normal move and a power is offered once, as the normal move
     // (normal moves are generated first).
-    const key = `${m.to}|${m.promotion ?? ''}|${m.hitAndRun ? 1 : 0}`;
+    const key = m.to * 16 + (m.promotion ? 'qrbn'.indexOf(m.promotion) + 1 : 0) * 2 + (m.hitAndRun ? 1 : 0);
     if (seen.has(key)) return false;
     // The King is never captured: a move onto the enemy King's square is never legal.
     if (m.captured === 'k') return false;
-    const next = applyChessMove(state, m, rules);
+    // Without `isAllowed`, only the board matters here, so skip the repetition keys.
+    const next = applyMoveInner(state, m, rules, !!rules.isAllowed);
     if (inCheck(next, p.color, rules)) return false;
     if (rules.isAllowed && !rules.isAllowed(state, next, m)) return false;
     seen.add(key);
@@ -352,14 +371,27 @@ export function legalMovesFrom(state: ChessState, from: Square, rules: ChessRule
   });
 }
 
+/**
+ * Legal moves already worked out, per state object and rule set. States are never changed once
+ * made (every function here returns new ones), so a state's moves never change either. This
+ * makes asking for the status and then the moves of one position (which the bot does at every
+ * position it looks at) cost one move generation instead of two. Entries go when the state does.
+ */
+const legalCache = new WeakMap<ChessState, Map<ChessRules, ChessMove[]>>();
+
 /** All legal moves for the side to move. */
 export function legalChessMoves(state: ChessState, rules: ChessRules = STANDARD_RULES): ChessMove[] {
+  let byRules = legalCache.get(state);
+  const cached = byRules?.get(rules);
+  if (cached) return cached.slice();
   const out: ChessMove[] = [];
   for (let s = 0; s < 64; s++) {
     const p = state.board[s];
     if (p && p.color === state.turn) out.push(...legalMovesFrom(state, s, rules));
   }
-  return out;
+  if (!byRules) legalCache.set(state, (byRules = new Map()));
+  byRules.set(rules, out);
+  return out.slice();
 }
 
 export interface MoveRequest {

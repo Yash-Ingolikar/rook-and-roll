@@ -7,8 +7,11 @@
    if it isn't simply the player to move), and if the variant has secrets, hide them in
    `viewFor`. Players are named by the army they start with; if your variant can swap armies (like
    UNO Chess), `turn` and `status` must still name players, not armies.
-3. Give it `bot` hints: an `evaluate` function and the search type (`minimax` when both players
-   see everything and nothing is random, `mcts` when there are hidden cards or dice).
+3. Give it `bot` hints in `packages/variants/src/<id>/bot.ts`: an `evaluate` function and the
+   search type (`minimax` when both players see everything, `sampled` with a `determinize`
+   function when there are hidden cards or dice), plus `moveOrder` and `isNoisy` to make it play
+   well. Chess-based variants can start from `chessEval` and friends. See [bot.md](bot.md). The bot
+   then plays your variant at every level with no other change.
 4. Add it to `VARIANTS` in `packages/variants/src/index.ts` and remove its "coming soon" entry.
 5. Write tests in `packages/variants/test/<id>.test.ts`. Cover every special rule and its edge
    cases, plus a random-games test that checks the rules can never break (see the Evolution tests).

@@ -10,35 +10,21 @@ import {
   START_FEN,
   type ChessMove,
   type ChessState,
-  type Color,
-  type Kind,
   type Variant,
   type VariantStatus,
 } from '@rook-and-roll/engine';
+import { evolutionBot } from './bot';
 import { EVOLUTION_RULES } from './rules';
 
 export * from './rules';
 export * from './rulebook';
+export * from './bot';
 
 export type EvolutionState = ChessState;
 export type EvolutionMove = ChessMove;
 
 /** Compact move text, e.g. "Nf3", "Bxe5↩" (hit and run), "Nd4~f6" (power), "Nd4~xf6" (power capture). */
 export const moveText = chessMoveText;
-
-const VALUE: Record<Kind, number> = { p: 100, n: 320, b: 330, r: 500, q: 900, k: 0 };
-/** Each level adds about 15% to a piece's value, since it gains a move. */
-const LEVEL_BONUS = [0, 1, 1.15, 1.3];
-
-function evaluate(state: EvolutionState, player: Color): number {
-  let score = 0;
-  for (const p of state.board) {
-    if (!p) continue;
-    const v = VALUE[p.kind] * LEVEL_BONUS[p.level];
-    score += p.color === player ? v : -v;
-  }
-  return Math.round(score);
-}
 
 function status(state: EvolutionState): VariantStatus {
   const s = chessStatus(state, EVOLUTION_RULES);
@@ -84,5 +70,5 @@ export const evolution: Variant<EvolutionState, EvolutionMove> = {
   viewFor: (state) => state,
   moveText,
   sameMove: sameChessMove,
-  bot: { evaluate, search: 'minimax' },
+  bot: evolutionBot,
 };

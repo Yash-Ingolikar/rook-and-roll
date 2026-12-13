@@ -62,6 +62,9 @@ export const TERRITORY_TINTS: Record<'w' | 'b', string> = {
   b: 'rgba(37, 99, 235, 0.5)', // blue
 };
 
+/** Where a game is played: two people on this device, against the bot, or online. */
+export type PlayPlace = 'local' | 'bot' | 'online';
+
 interface Settings {
   boardTheme: string;
   showCoordinates: boolean;
@@ -74,11 +77,13 @@ interface Settings {
   setSound(on: boolean): void;
   setAnimations(on: boolean): void;
   /** Last choices in the Play dialog, offered again next time. */
-  lastPlace: 'local' | 'online';
+  lastPlace: PlayPlace;
   /** Preset id such as "3+2", or "none". */
   lastTimeControl: string;
   lastColor: 'w' | 'b' | 'random';
-  setLastPlay(choice: { place: 'local' | 'online'; timeControl: string; color: 'w' | 'b' | 'random' }): void;
+  /** Bot difficulty id, such as "medium". */
+  lastBotLevel: string;
+  setLastPlay(choice: { place: PlayPlace; timeControl: string; color: 'w' | 'b' | 'random'; botLevel?: string }): void;
 }
 
 /** Players who asked their device for less motion start with animations off. */
@@ -99,7 +104,9 @@ export const useSettings = create<Settings>()(
       lastPlace: 'local',
       lastTimeControl: 'none',
       lastColor: 'random',
-      setLastPlay: ({ place, timeControl, color }) => set({ lastPlace: place, lastTimeControl: timeControl, lastColor: color }),
+      lastBotLevel: 'medium',
+      setLastPlay: ({ place, timeControl, color, botLevel }) =>
+        set((s) => ({ lastPlace: place, lastTimeControl: timeControl, lastColor: color, lastBotLevel: botLevel ?? s.lastBotLevel })),
     }),
     { name: 'rook-and-roll-settings' },
   ),

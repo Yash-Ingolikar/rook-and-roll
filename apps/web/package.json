@@ -11,6 +11,7 @@
     "typecheck": "tsc --noEmit -p ."
   },
   "dependencies": {
+    "@rook-and-roll/bot": "0.1.0",
     "@rook-and-roll/engine": "0.1.0",
     "@rook-and-roll/online": "0.1.0",
     "@rook-and-roll/variants": "0.1.0",

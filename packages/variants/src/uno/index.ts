@@ -6,17 +6,17 @@ import {
   sameChessMove,
   START_FEN,
   tooFewToMate,
-  type Color,
-  type Kind,
   type Variant,
   type VariantStatus,
 } from '@rook-and-roll/engine';
 import { cardName, effectName, HIDDEN_CARD } from './cards';
-import { applyUnoMove, armyOf, gameEnd, legalUnoMoves, playerToAct, setupUno, type UnoMove, type UnoState } from './rules';
+import { unoBot } from './bot';
+import { applyUnoMove, gameEnd, legalUnoMoves, playerToAct, setupUno, type UnoMove, type UnoState } from './rules';
 
 export * from './cards';
 export * from './rules';
 export * from './rulebook';
+export * from './bot';
 
 function status(state: UnoState): VariantStatus {
   const end = gameEnd(state);
@@ -61,16 +61,6 @@ function sameMove(a: UnoMove, b: UnoMove): boolean {
   }
 }
 
-const VALUE: Record<Kind, number> = { p: 100, n: 320, b: 330, r: 500, q: 900, k: 0 };
-
-/** Material of the army `player` moves now, minus the other army's. */
-function evaluate(state: UnoState, player: Color): number {
-  const mine = armyOf(state, player);
-  let score = 0;
-  for (const p of state.chess.board) if (p) score += p.color === mine ? VALUE[p.kind] : -VALUE[p.kind];
-  return score;
-}
-
 export const uno: Variant<UnoState, UnoMove> = {
   meta: {
     id: 'uno',
@@ -101,5 +91,5 @@ export const uno: Variant<UnoState, UnoMove> = {
   viewFor: (state) => ({ ...state, deck: state.deck.map(() => HIDDEN_CARD), rng: { seed: 0 } }),
   moveText,
   sameMove,
-  bot: { evaluate, search: 'mcts' },
+  bot: unoBot,
 };
