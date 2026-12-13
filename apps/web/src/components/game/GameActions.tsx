@@ -11,6 +11,7 @@ import type { GameController } from '../../game/controller';
 import { useAuth } from '../../auth';
 import { friendsApi } from '../../friends/api';
 import { useFriends } from '../../friends/useFriends';
+import { CopyLink } from '../CopyLink';
 import { PlayDialog } from '../PlayDialog';
 import { DrawDialog, ResignDialog } from './EndGameDialog';
 import { Button } from './ui';
@@ -195,36 +196,11 @@ function AddFriend({ gameId, name }: { gameId: string; name: string }) {
 }
 
 function InviteBox({ url }: { url: string }) {
-  const [copied, setCopied] = useState(false);
-  const canShare = typeof navigator !== 'undefined' && 'share' in navigator;
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(url);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    } catch {
-      // Clipboard blocked: the link is selectable in the box.
-    }
-  };
   return (
     <div className="rounded-xl border-2 border-dashed border-stone-400 bg-white px-4 py-3">
       <p className="font-bold text-stone-900">Waiting for your opponent</p>
       <p className="mb-2 text-sm text-stone-600">Send them this link. The game starts when they open it.</p>
-      <div className="flex gap-2">
-        <input
-          readOnly
-          value={url}
-          onFocus={(e) => e.currentTarget.select()}
-          aria-label="Invite link"
-          className="min-w-0 flex-1 rounded-lg border border-stone-300 bg-stone-50 px-2 py-1.5 font-mono text-sm"
-        />
-        <Button onClick={copy}>{copied ? 'Copied' : 'Copy'}</Button>
-        {canShare && (
-          <Button variant="light" onClick={() => void navigator.share({ title: 'Play me on Rook & Roll', url }).catch(() => {})}>
-            Share
-          </Button>
-        )}
-      </div>
+      <CopyLink url={url} label="Invite link" shareTitle="Play me on Rook & Roll" />
     </div>
   );
 }

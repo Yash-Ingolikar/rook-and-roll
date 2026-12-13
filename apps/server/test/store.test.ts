@@ -46,7 +46,7 @@ beforeEach(async () => {
 
 describe('players and usernames', () => {
   it('gives every new player a username from their name', async () => {
-    expect((await store.overview(ana.uid, T)).me).toEqual({ username: 'ana_lopez', name: 'Ana López' });
+    expect((await store.overview(ana.uid, T)).me).toEqual({ username: 'ana_lopez', name: 'Ana López', inviteCode: null });
     expect((await store.overview(ben.uid, T)).me.username).toBe('ben');
     // A second Ben gets digits added.
     await store.visit({ uid: 'uid-ben2', name: 'Ben' }, T);
@@ -166,5 +166,43 @@ describe('challenges', () => {
     await store.addChallenge(ana.uid, challenge('aaaaaaaaaa'), T);
     await store.removeFriend(ana.uid, ben.uid);
     expect((await store.overview(ben.uid, T)).challenges.incoming).toEqual([]);
+  });
+});
+
+describe('invite links', () => {
+  it('makes one code per player and keeps it until reset', async () => {
+    const code = await store.inviteCode(ana.uid, false);
+    expect(code).toMatch(/^[2-9a-hjkmnp-zA-HJ-NP-Z]{20}$/);
+    expect(await store.inviteCode(ana.uid, false)).toBe(code);
+    expect((await store.overview(ana.uid, T)).me.inviteCode).toBe(code);
+    const fresh = await store.inviteCode(ana.uid, true);
+    expect(fresh).not.toBe(code);
+    // The old link stops working.
+    await expect(store.invite(ben.uid, code)).rejects.toThrow('no longer works');
+  });
+
+  it('makes friends in one step for whoever opens the link', async () => {
+    const code = await store.inviteCode(ana.uid, false);
+    expect(await store.invite(ben.uid, code)).toMatchObject({ username: 'ana_lopez', name: 'Ana López', self: false, friends: false });
+    expect(await store.acceptInvite(ben.uid, code, T)).toEqual({ username: 'ana_lopez', name: 'Ana López', self: false, friends: true });
+    expect(await store.areFriends(ana.uid, ben.uid)).toBe(true);
+    // Opening it again is harmless.
+    expect(await store.acceptInvite(ben.uid, code, T)).toMatchObject({ friends: true });
+    expect((await store.overview(ana.uid, T)).friends.map((f) => f.username)).toEqual(['ben']);
+  });
+
+  it('clears pending requests between the two players', async () => {
+    await store.sendRequest(ben.uid, ana.uid, T);
+    await store.acceptInvite(ben.uid, await store.inviteCode(ana.uid, false), T);
+    expect((await store.overview(ana.uid, T)).requests.incoming).toEqual([]);
+  });
+
+  it('refuses your own link and made-up codes', async () => {
+    const code = await store.inviteCode(ana.uid, false);
+    expect(await store.invite(ana.uid, code)).toMatchObject({ self: true });
+    await expect(store.acceptInvite(ana.uid, code, T)).rejects.toThrow('your own invite link');
+    await expect(store.invite(ben.uid, 'x'.repeat(20))).rejects.toThrow('no longer works');
+    await expect(store.invite(ben.uid, "' OR 1=1 --")).rejects.toThrow('no longer works');
+    await expect(store.invite(ben.uid, null)).rejects.toThrow('no longer works');
   });
 });

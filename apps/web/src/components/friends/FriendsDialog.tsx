@@ -8,7 +8,8 @@ import { useNavigate } from 'react-router';
 import { normalizeUsername, type ChallengeInfo, type Friend, type PlayerCard } from '@rook-and-roll/online';
 import { getVariant } from '@rook-and-roll/variants';
 import { signIn, signInAvailable, SIGN_IN_METHODS, useAuth } from '../../auth';
-import { friendsApi } from '../../friends/api';
+import { friendInviteUrl, friendsApi } from '../../friends/api';
+import { CopyLink } from '../CopyLink';
 import { useFriends, useFriendsBadge } from '../../friends/useFriends';
 import { Dialog } from '../Dialog';
 import { Button } from '../game/ui';
@@ -78,9 +79,10 @@ export function FriendsDialog({ open, onClose }: { open: boolean; onClose(): voi
               </Section>
             )}
             <AddFriend />
+            <InviteLink code={data.me.inviteCode} />
             <Section title={`Your friends${data.friends.length ? ` (${data.friends.length})` : ''}`}>
               {data.friends.length === 0 ? (
-                <p className="text-sm text-stone-500">No friends yet. Add someone by their username, or from a game you played together.</p>
+                <p className="text-sm text-stone-500">No friends yet. Send your invite link, add someone by their username, or add them after a game together.</p>
               ) : (
                 data.friends.map((f) => <FriendRow key={f.username} friend={f} onChallenge={() => setChallenging(f)} />)
               )}
@@ -267,6 +269,56 @@ function AddFriend() {
       </div>
       {(error || done) && <p className={`mt-2 text-sm ${error ? 'text-red-700' : 'text-emerald-800'}`}>{error ?? done}</p>}
     </form>
+  );
+}
+
+/** Your invite link: whoever opens it while signed in becomes your friend in one tap. */
+function InviteLink({ code }: { code: string | null }) {
+  const { busy, error, act } = useAction();
+  const [confirmReset, setConfirmReset] = useState(false);
+  return (
+    <section>
+      <h3 className="mb-2 text-sm font-bold uppercase tracking-wide text-stone-500">Invite link</h3>
+      {code ? (
+        <div className="space-y-2">
+          <CopyLink url={friendInviteUrl(code)} label="Your friend invite link" shareTitle="Be my friend on Rook & Roll" />
+          <p className="text-sm text-stone-500">
+            Anyone who opens this link and signs in becomes your friend.{' '}
+            {confirmReset ? (
+              <>
+                Old link stops working.{' '}
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={async () => {
+                    await act(() => friendsApi.inviteCode(true));
+                    setConfirmReset(false);
+                  }}
+                  className="font-semibold text-red-700 underline"
+                >
+                  Make a new link
+                </button>{' '}
+                <button type="button" onClick={() => setConfirmReset(false)} className="font-semibold text-stone-700 underline">
+                  Keep this one
+                </button>
+              </>
+            ) : (
+              <button type="button" onClick={() => setConfirmReset(true)} className="font-semibold text-stone-700 underline">
+                Make a new link
+              </button>
+            )}
+          </p>
+        </div>
+      ) : (
+        <div className="flex flex-wrap items-center gap-3">
+          <Button variant="light" disabled={busy} onClick={() => act(() => friendsApi.inviteCode(false))}>
+            Get my invite link
+          </Button>
+          <p className="text-sm text-stone-500">Send it to a friend: one tap and you're friends.</p>
+        </div>
+      )}
+      {error && <p className="mt-2 text-sm text-red-700">{error}</p>}
+    </section>
   );
 }
 

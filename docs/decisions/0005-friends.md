@@ -14,3 +14,6 @@ Date: 2026-12-13
 - New things show up by refreshing every 45 s while the site is visible, not by push, to stay
   simple and inside the free plans (see docs/friends.md for the numbers).
 - Signed-in players get their seat back by account on any device, not only by seat token.
+- Invite links (Yash, 13 Dec): one secret code per player, made on first use and replaceable.
+  Opening it and tapping Add friend makes friends straight away, with no request to accept,
+  because sharing the link is the owner's consent (migration 0002).

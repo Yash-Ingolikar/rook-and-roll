@@ -31,6 +31,11 @@ export async function handleFriendsApi(request: Request, env: Env, path: string)
     await store.visit(account, now);
     if (request.method === 'GET') {
       if (path === '/api/friends') return json(await store.overview(account.uid, now));
+      const invite = /^\/api\/friends\/invite\/([^/]+)$/.exec(path);
+      if (invite) {
+        const { uid: _owner, ...info } = await store.invite(account.uid, invite[1]);
+        return json(info);
+      }
       return json({ error: 'Not found.' }, 404);
     }
 
@@ -82,6 +87,10 @@ async function write(
     await store.removeFriend(me.uid, (await store.findByUsername(body.username)).uid);
     return json({ ok: true });
   }
+
+  if (path === '/api/friends/invite') return json({ code: await store.inviteCode(me.uid, body.reset === true) });
+  const invite = /^\/api\/friends\/invite\/([^/]+)\/accept$/.exec(path);
+  if (invite) return json(await store.acceptInvite(me.uid, invite[1], now));
 
   if (path === '/api/challenges') return challenge(store, env, me, body, now);
 

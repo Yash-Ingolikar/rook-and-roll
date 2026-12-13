@@ -8,6 +8,10 @@ any variant with any clock. Guests keep playing anyone by share link; friends ne
 - **Username.** Every signed-in player gets one the first time they open the site, made from their
   Google name (`Ana López` → `@ana_lopez`, with digits added if it is taken). They can change it in
   the Friends panel. Usernames are 3 to 20 letters, numbers or underscores, and unique.
+- **Invite link.** Each player can get a personal link (`/friend/<code>`) in the Friends panel and
+  send it anywhere. Whoever opens it, signs in and taps **Add friend** becomes their friend at once
+  (sharing the link is the owner's yes). **Make a new link** replaces the code, so old links stop
+  working.
 - **Add a friend** by username, or with **Add … as a friend** after an online game against a
   signed-in opponent. The other player accepts or declines. If both asked each other, they become
   friends at once.
@@ -33,6 +37,7 @@ any variant with any clock. Guests keep playing anyone by share link; friends ne
 | Database logic (requests, friends, challenges) | `apps/server/src/friends/store.ts` | `apps/server/test/store.test.ts` (real SQLite) |
 | HTTP routes and sign-in checks | `apps/server/src/friends/routes.ts` | by hand |
 | Kept seat in a challenge game | `packages/online/src/room.ts` (`invited`) | `packages/online/test/room.test.ts` |
+| Invite link page | `apps/web/src/pages/FriendInvite.tsx` | |
 | Browser store and refresh | `apps/web/src/friends/` | |
 | Friends panel, challenge dialog, pop-up | `apps/web/src/components/friends/` | |
 
@@ -78,6 +83,11 @@ accounts.
 - **Spam limits:** 60 changes per account per 10 minutes, 30 open friend requests, 5 open
   challenges, 200 friends. Request bodies over 4 KB are refused.
 - Usernames like `admin`, `support` or `rookandroll` are reserved.
+- **Invite links** carry a 20-character random code (about 115 bits), so they can't be guessed or
+  worked out from a username. A code only lets a *signed-in* player befriend its owner, never act as
+  the owner. Opening the link does nothing by itself: the player must tap **Add friend**, so a link
+  hidden in another page can't add friends behind anyone's back. A leaked link is fixed with
+  **Make a new link** (and an unwanted friend removed with ×).
 
 ## Staying free
 

@@ -11,10 +11,13 @@ import { opposite, type Color, type TimeControlId } from '@rook-and-roll/engine'
 import {
   cleanName,
   FRIEND_LIMITS,
+  INVITE_CODE_PATTERN,
+  newInviteCode,
   normalizeUsername,
   suggestUsername,
   type ChallengeInfo,
   type FriendsOverview,
+  type InviteInfo,
   type PlayerCard,
 } from '@rook-and-roll/online';
 import { isUniqueViolation, stmt, type Sql } from './sql';
@@ -145,7 +148,7 @@ export class FriendsStore {
   /** Everything the Friends panel shows, in one database round trip. */
   async overview(me: string, now: number): Promise<FriendsOverview> {
     const [meRows, friends, incoming, outgoing, chIn, chOut] = await this.sql.batch([
-      stmt(`SELECT username, display_name FROM players WHERE uid = ?`, me),
+      stmt(`SELECT username, display_name, invite_code FROM players WHERE uid = ?`, me),
       stmt(
         `SELECT p.username, p.display_name, p.last_seen, f.created_at FROM friendships f
            JOIN players p ON p.uid = f.friend_uid WHERE f.uid = ? ORDER BY p.display_name COLLATE NOCASE`,
@@ -177,7 +180,7 @@ export class FriendsStore {
         now,
       ),
     ]);
-    const self = (meRows as { username: string; display_name: string }[])[0];
+    const self = (meRows as { username: string; display_name: string; invite_code: string | null }[])[0];
     if (!self) throw new FriendsError('Sign in again.', 401);
     type Named = { username: string; display_name: string; created_at: number };
     const card = (r: Named): PlayerCard => ({ username: r.username, name: r.display_name });
@@ -192,7 +195,7 @@ export class FriendsStore {
       status: r.status,
     });
     return {
-      me: { username: self.username, name: self.display_name },
+      me: { username: self.username, name: self.display_name, inviteCode: self.invite_code },
       friends: (friends as (Named & { last_seen: number })[]).map((r) => ({
         ...card(r),
         online: now - r.last_seen < FRIEND_LIMITS.onlineWindowMs,
@@ -281,6 +284,39 @@ export class FriendsStore {
       stmt(`INSERT OR IGNORE INTO friendships (uid, friend_uid, created_at) VALUES (?, ?, ?), (?, ?, ?)`, a, b, now, b, a, now),
       stmt(`DELETE FROM friend_requests WHERE (from_uid = ? AND to_uid = ?) OR (from_uid = ? AND to_uid = ?)`, a, b, b, a),
     ]);
+  }
+
+  /** Your invite link code, made on first use. `reset` replaces it, so old links stop working. */
+  async inviteCode(me: string, reset: boolean): Promise<string> {
+    if (!reset) {
+      const row = await this.sql.first<{ invite_code: string | null }>(`SELECT invite_code FROM players WHERE uid = ?`, me);
+      if (row?.invite_code) return row.invite_code;
+    }
+    const code = newInviteCode();
+    await this.sql.run(`UPDATE players SET invite_code = ? WHERE uid = ?`, code, me);
+    return code;
+  }
+
+  /** The owner of an invite link, as the player opening it sees them. */
+  async invite(me: string, raw: unknown): Promise<InviteInfo & { uid: string }> {
+    const code = typeof raw === 'string' && INVITE_CODE_PATTERN.test(raw) ? raw : null;
+    const owner = code ? await this.sql.first<PlayerRow>(`SELECT uid, username, display_name, last_seen FROM players WHERE invite_code = ?`, code) : null;
+    if (!owner) throw new FriendsError('This invite link no longer works. Ask your friend for a new one.', 404);
+    return {
+      uid: owner.uid,
+      username: owner.username,
+      name: owner.display_name,
+      self: owner.uid === me,
+      friends: owner.uid !== me && (await this.areFriends(me, owner.uid)),
+    };
+  }
+
+  /** Become friends with the owner of an invite link: they agreed by sharing it. */
+  async acceptInvite(me: string, code: unknown, now: number): Promise<InviteInfo> {
+    const { uid, ...info } = await this.invite(me, code);
+    if (info.self) throw new FriendsError("That's your own invite link. Send it to a friend.");
+    if (!info.friends) await this.befriend(me, uid, now);
+    return { ...info, friends: true };
   }
 
   /** Checks a challenge may be sent (before the game is made). Also clears out your old challenges. */

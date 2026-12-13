@@ -12,6 +12,9 @@
  *   POST   /api/friends/requests/answer   { username, accept }    accept or decline a request to you
  *   POST   /api/friends/requests/cancel   { username }            take back a request you sent
  *   POST   /api/friends/remove            { username }            unfriend
+ *   POST   /api/friends/invite            { reset? }              your invite link code (reset = new code)
+ *   GET    /api/friends/invite/:code                              who an invite link is from
+ *   POST   /api/friends/invite/:code/accept                       become friends with them
  *   POST   /api/challenges                ChallengeRequest        challenge a friend to a game
  *   POST   /api/challenges/:id/accept                             you are taking the game
  *   POST   /api/challenges/:id/decline                            say no (the game is called off)
@@ -42,6 +45,24 @@ export function suggestUsername(displayName: string): string {
     .replace(/^_+|_+$/g, '')
     .slice(0, 16);
   return base.length >= 3 ? base : `${base || 'player'}_${Math.floor(1000 + Math.random() * 9000)}`;
+}
+
+/**
+ * Invite link codes: 20 random characters (about 115 bits), so they can't be guessed. A code only
+ * lets a signed-in player become friends with its owner, and the owner can replace it at any time.
+ */
+export const INVITE_CODE_PATTERN = /^[2-9a-hjkmnp-zA-HJ-NP-Z]{20}$/;
+const INVITE_ALPHABET = '23456789abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ';
+
+export function newInviteCode(): string {
+  // 55 letters: reject bytes past the last whole multiple so every letter is equally likely.
+  const out: string[] = [];
+  while (out.length < 20) {
+    for (const b of crypto.getRandomValues(new Uint8Array(32))) {
+      if (b < 220 && out.length < 20) out.push(INVITE_ALPHABET[b % 55]);
+    }
+  }
+  return out.join('');
 }
 
 /** Limits that keep the database small and stop spam. */
@@ -88,10 +109,19 @@ export interface ChallengeInfo {
 
 /** Answer to GET /api/friends. */
 export interface FriendsOverview {
-  me: { username: string; name: string };
+  /** `inviteCode`: your invite link's code, or null until you first ask for a link. */
+  me: { username: string; name: string; inviteCode: string | null };
   friends: Friend[];
   requests: { incoming: (PlayerCard & { at: number })[]; outgoing: (PlayerCard & { at: number })[] };
   challenges: { incoming: ChallengeInfo[]; outgoing: ChallengeInfo[] };
+}
+
+/** Answer to GET /api/friends/invite/:code and its accept. */
+export interface InviteInfo extends PlayerCard {
+  /** The link is your own. */
+  self: boolean;
+  /** You are already friends. */
+  friends: boolean;
 }
 
 /** Body of POST /api/challenges. */
