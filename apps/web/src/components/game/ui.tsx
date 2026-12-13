@@ -4,6 +4,7 @@
 import { Link } from 'react-router';
 import { squareName, type Attacker, type Board, type Kind, type VariantStatus } from '@rook-and-roll/engine';
 import { AccountButton } from '../AccountDialog';
+import { FriendsButton } from '../friends/FriendsDialog';
 import { SettingsButton } from '../SettingsDialog';
 import { ThemePicker } from '../ThemePicker';
 
@@ -37,6 +38,7 @@ export function GameShell({
           <h1 className="text-2xl font-extrabold tracking-tight text-stone-900">{title}</h1>
         </div>
         <div className="flex items-center gap-2">
+          <FriendsButton />
           <AccountButton />
           <ThemePicker />
           <SettingsButton />

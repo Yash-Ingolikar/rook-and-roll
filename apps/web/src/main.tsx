@@ -2,6 +2,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Route, Routes } from 'react-router';
 import { startAuth } from './auth';
+import { FriendsLayer } from './components/friends/ChallengeToast';
 import { Catalogue } from './pages/Catalogue';
 import { NotFound } from './pages/NotFound';
 import { LocalGameRoute, OnlineGameRoute } from './pages/PlayRoutes';
@@ -18,6 +19,7 @@ createRoot(document.getElementById('root')!).render(
         <Route path="/game/:id" element={<OnlineGameRoute />} />
         <Route path="*" element={<NotFound />} />
       </Routes>
+      <FriendsLayer />
     </BrowserRouter>
   </StrictMode>,
 );

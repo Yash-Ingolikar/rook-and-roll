@@ -41,7 +41,7 @@ export function suggestUsername(displayName: string): string {
     .replace(/[^a-z0-9]+/g, '_')
     .replace(/^_+|_+$/g, '')
     .slice(0, 16);
-  return base.length >= 3 ? base : `player_${Math.floor(1000 + Math.random() * 9000)}`;
+  return base.length >= 3 ? base : `${base || 'player'}_${Math.floor(1000 + Math.random() * 9000)}`;
 }
 
 /** Limits that keep the database small and stop spam. */

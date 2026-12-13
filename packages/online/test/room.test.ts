@@ -216,6 +216,11 @@ describe('Room challenges to a friend', () => {
     expect(room.seatAccounts()).toEqual({ w: { uid: 'uid-ana', name: 'Ana' }, b: { uid: 'uid-ben', name: 'Ben' } });
   });
 
+  it('gives a signed-in player their seat on another device', () => {
+    const { room, wToken } = challenge();
+    expect(room.join(null, 'Ana', 'uid-ana', T0)).toMatchObject({ seat: 'w', token: wToken, changed: false });
+  });
+
   it('is called off when declined, and can no longer be joined', () => {
     const { room } = challenge();
     expect(room.cancelInvite(true, T0 + 5)).toBe(true);

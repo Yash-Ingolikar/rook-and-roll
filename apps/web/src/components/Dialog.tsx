@@ -3,6 +3,10 @@
  * A click on the dimmed backdrop closes it.
  */
 import { useEffect, useId, useRef } from 'react';
+import { create } from 'zustand';
+
+/** How many dialogs are open, so pop-ups such as a friend's challenge can wait until they close. */
+export const useOpenDialogs = create<{ count: number }>()(() => ({ count: 0 }));
 
 export function Dialog({
   open,
@@ -27,6 +31,9 @@ export function Dialog({
     if (!d) return;
     if (open && !d.open) d.showModal();
     if (!open && d.open) d.close();
+    if (!open) return;
+    useOpenDialogs.setState((s) => ({ count: s.count + 1 }));
+    return () => useOpenDialogs.setState((s) => ({ count: s.count - 1 }));
   }, [open]);
 
   return (

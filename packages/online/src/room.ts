@@ -161,7 +161,9 @@ export class Room {
    * seat only goes to the challenged friend's account.
    */
   join(token: string | null | undefined, name: unknown, uid: string | null, now: number): { seat: Color | null; token: string | null; changed: boolean } {
-    const known = this.seatOf(token);
+    // A signed-in player gets their seat back by account too, on any device (the account id
+    // comes from a checked sign-in token, never from the browser).
+    const known = this.seatOf(token) ?? (uid ? ((['w', 'b'] as const).find((c) => this.record.seats[c]?.uid === uid) ?? null) : null);
     if (known) {
       const seat = this.record.seats[known]!;
       // A player who signs in mid-game keeps the seat and gains the account id.
