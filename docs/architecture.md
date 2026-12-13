@@ -10,12 +10,16 @@ This page is the short version that lives with the code.
 | --- | --- | --- |
 | Rules engine and `Variant` interface | `packages/engine` | Done |
 | Variant plugins | `packages/variants` | Evolution, UNO and Territory Chess done |
-| Website (catalogue, 2D board, local play) | `apps/web` | Done for Evolution Chess |
+| Website (catalogue, 2D board, local and online play) | `apps/web` | Done |
 | Bot (minimax / MCTS in a Web Worker) | `packages/bot` | Next |
-| Online play (Cloudflare Worker + one Durable Object per game) | `apps/server` | Next |
-| Login (Firebase Auth, with guest accounts for share links) | `apps/web`, `apps/server` | Next |
-| Database (Cloudflare D1 with Drizzle) | `apps/server` | Next |
+| Chess clocks (local and online) | `packages/engine/src/clock.ts` | Done |
+| Online play rules (seats, moves, clocks, draws, rematch) | `packages/online` | Done |
+| Game server (Cloudflare Worker + one Durable Object per game) | `apps/server` | Done |
+| Login (Firebase Auth with Google; guests by name and share link) | `apps/web/src/auth`, `apps/server` | Done |
+| Database for friends (Cloudflare D1 with Drizzle) | `apps/server` | Next |
 | Ratings, leaderboards, matchmaking | `apps/server` | Later |
+
+See [online-play.md](online-play.md) for how online games, clocks and sign-in work.
 
 ## Rules every variant follows
 

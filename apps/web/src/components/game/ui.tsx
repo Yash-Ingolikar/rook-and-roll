@@ -3,6 +3,7 @@
  */
 import { Link } from 'react-router';
 import { squareName, type Attacker, type Board, type Kind, type VariantStatus } from '@rook-and-roll/engine';
+import { AccountButton } from '../AccountDialog';
 import { SettingsButton } from '../SettingsDialog';
 import { ThemePicker } from '../ThemePicker';
 
@@ -13,10 +14,15 @@ export function GameShell({
   title,
   board,
   overlay,
+  top,
+  bottom,
   children,
 }: {
   title: string;
   board: React.ReactNode;
+  /** Above and below the board: the players and their clocks (see PlayerBar). */
+  top?: React.ReactNode;
+  bottom?: React.ReactNode;
   /** Shown over the board, such as a promotion or hit-and-run choice. */
   overlay?: React.ReactNode;
   children: React.ReactNode;
@@ -31,17 +37,20 @@ export function GameShell({
           <h1 className="text-2xl font-extrabold tracking-tight text-stone-900">{title}</h1>
         </div>
         <div className="flex items-center gap-2">
+          <AccountButton />
           <ThemePicker />
           <SettingsButton />
         </div>
       </header>
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
-        <div className="mx-auto w-full max-w-[min(100%,calc(100vh-180px))]">
+        <div className={`mx-auto w-full ${top || bottom ? 'max-w-[min(100%,calc(100vh-290px))] space-y-2' : 'max-w-[min(100%,calc(100vh-180px))]'}`}>
+          {top}
           {/* The board's own box, so a choice can sit exactly over it. */}
           <div className="relative">
             {board}
             {overlay}
           </div>
+          {bottom}
         </div>
         <aside className="flex flex-col gap-4">{children}</aside>
       </div>
@@ -65,18 +74,31 @@ export function Button({ children, variant = 'dark', ...props }: React.ButtonHTM
   );
 }
 
-/** One line saying whose turn it is, or how the game ended. Green once the game is over. */
+/** One line saying whose turn it is, or how the game ended (with the score, 1-0). Green once the game is over. */
 export function StatusBanner({ status, children }: { status: VariantStatus; children: React.ReactNode }) {
+  const score = resultScore(status);
   return (
     <div
-      className={`rounded-xl px-4 py-3 text-lg font-bold ${
+      className={`flex items-center justify-between gap-3 rounded-xl px-4 py-3 text-lg font-bold ${
         status.kind === 'playing' ? 'bg-white text-stone-800 shadow-sm' : 'bg-emerald-600 text-white'
       }`}
       role="status"
     >
-      {children}
+      <span>{children}</span>
+      {score && <span className="shrink-0 rounded-lg bg-white/20 px-2.5 py-0.5 font-mono text-xl tabular-nums">{score}</span>}
     </div>
   );
+}
+
+/**
+ * The result in chess notation: 1-0 (White wins), 0-1 (Black wins), ½-½ (draw). "White" is the
+ * player who started as White, even after UNO Chess Reverses. No score for an aborted game or one
+ * still going.
+ */
+export function resultScore(status: VariantStatus): string | null {
+  if (status.kind === 'won') return status.winner === 'w' ? '1-0' : '0-1';
+  if (status.kind === 'draw') return status.reason === 'game aborted' ? null : '½-½';
+  return null;
 }
 
 /** "the Rook on a1 using its phase, and the Knight on f6" */
@@ -103,8 +125,9 @@ export function movableText(board: Board, squares: number[]): string {
   return squares.map((s) => `${PIECE_NAMES[board[s]!.kind]} ${squareName(s)}`).join(', ');
 }
 
-/** Classic two-column move list: White's move, Black's move. */
-export function MoveList({ moves, empty }: { moves: string[]; empty: string }) {
+/** Classic two-column move list: White's move, Black's move, and the result (1-0) at the end. */
+export function MoveList({ moves, empty, status }: { moves: string[]; empty: string; status?: VariantStatus }) {
+  const score = status ? resultScore(status) : null;
   const rows: [string, string?][] = [];
   moves.forEach((text, i) => {
     if (i % 2 === 0) rows.push([text]);
@@ -123,6 +146,7 @@ export function MoveList({ moves, empty }: { moves: string[]; empty: string }) {
               <span>{b ?? ''}</span>
             </li>
           ))}
+          {score && <li className="col-span-3 pt-1 text-center font-bold text-stone-800">{score}</li>}
         </ol>
       )}
     </div>
@@ -132,41 +156,6 @@ export function MoveList({ moves, empty }: { moves: string[]; empty: string }) {
 /** "White wins by checkmate", "Draw: stalemate" */
 export function resultText(status: VariantStatus, names: { w: string; b: string }): string {
   if (status.kind === 'won') return `${names[status.winner]} wins by ${status.reason}`;
-  if (status.kind === 'draw') return `Draw: ${status.reason}`;
+  if (status.kind === 'draw') return status.reason === 'game aborted' ? 'Game aborted' : `Draw by ${status.reason}`;
   return '';
-}
-
-/** The button row every game page shares. */
-export function Controls({
-  game,
-  clear,
-  flip,
-  openRules,
-  openResign,
-  openDraw,
-}: {
-  game: { undo(): void; reset(): void; canUndo: boolean; status: { kind: string } };
-  clear(): void;
-  flip(): void;
-  openRules(): void;
-  openResign(): void;
-  openDraw(): void;
-}) {
-  const over = game.status.kind !== 'playing';
-  return (
-    <div className="flex flex-wrap gap-2">
-      <Button onClick={() => { game.undo(); clear(); }} disabled={!game.canUndo}>
-        Undo
-      </Button>
-      <Button onClick={flip}>Flip board</Button>
-      <Button onClick={() => { game.reset(); clear(); }}>New game</Button>
-      <Button onClick={openRules}>How it works</Button>
-      <Button variant="light" onClick={openResign} disabled={over}>
-        Resign
-      </Button>
-      <Button variant="light" onClick={openDraw} disabled={over}>
-        Offer draw
-      </Button>
-    </div>
-  );
 }

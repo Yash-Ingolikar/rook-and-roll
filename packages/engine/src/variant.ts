@@ -77,6 +77,12 @@ export interface Variant<State, Move> {
    */
   timeout(state: State): VariantStatus;
   /**
+   * Whose clock runs now. Optional: leave it out and the clock follows `turn`. A variant where the
+   * clock belongs to an army rather than a player returns that army here (UNO Chess returns the army
+   * to move, so a Reverse swaps clocks along with armies).
+   */
+  clockSide?(state: State): Color;
+  /**
    * The state as `player` may see it, with the opponent's secrets removed.
    * Variants without hidden information return the state unchanged.
    */
@@ -91,3 +97,8 @@ export interface Variant<State, Move> {
 /** A variant with its types erased, for registries and catalogue lists. */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type AnyVariant = Variant<any, any>;
+
+/** Whose clock runs in `state`: `variant.clockSide` if the variant has one, else `variant.turn`. */
+export function clockSideOf<State>(variant: Variant<State, unknown>, state: State): Color {
+  return variant.clockSide ? variant.clockSide(state) : variant.turn(state);
+}

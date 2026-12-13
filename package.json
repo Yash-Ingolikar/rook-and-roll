@@ -8,13 +8,16 @@
   "workspaces": [
     "packages/engine",
     "packages/variants",
+    "packages/online",
+    "apps/server",
     "apps/web"
   ],
   "scripts": {
     "dev": "npm run dev -w @rook-and-roll/web",
+    "dev:server": "npm run build && wrangler dev",
     "build": "npm run build -w @rook-and-roll/web",
     "preview": "npm run preview -w @rook-and-roll/web",
-    "test": "npm test -w @rook-and-roll/engine && npm test -w @rook-and-roll/variants",
+    "test": "npm test -w @rook-and-roll/engine && npm test -w @rook-and-roll/variants && npm test -w @rook-and-roll/online",
     "typecheck": "npm run typecheck --workspaces",
     "deploy": "npm run build && wrangler deploy"
   },
