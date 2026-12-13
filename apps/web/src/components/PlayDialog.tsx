@@ -150,7 +150,7 @@ export function PlayDialog({ variantId, open, onClose }: { variantId: string; op
   );
 }
 
-function Group({ label, wrap, columns = 2, children }: { label: string; wrap?: boolean; columns?: 2 | 3; children: React.ReactNode }) {
+export function Group({ label, wrap, columns = 2, children }: { label: string; wrap?: boolean; columns?: 2 | 3; children: React.ReactNode }) {
   return (
     <fieldset>
       <legend className="mb-2 text-sm font-bold uppercase tracking-wide text-stone-500">{label}</legend>
@@ -175,7 +175,7 @@ function Choice({ selected, onClick, title, text }: { selected: boolean; onClick
   );
 }
 
-function Chip({ selected, onClick, sub, children }: { selected: boolean; onClick(): void; sub?: string; children: React.ReactNode }) {
+export function Chip({ selected, onClick, sub, children }: { selected: boolean; onClick(): void; sub?: string; children: React.ReactNode }) {
   return (
     <button
       type="button"

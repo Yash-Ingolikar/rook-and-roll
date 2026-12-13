@@ -2,13 +2,17 @@
  * The buttons and notices under the status line, the same on every game page:
  * - On one screen: Undo, Flip board, New game, How it works, Resign, Offer draw.
  * - Against the bot: the same, where you resign or offer a draw and the bot answers at once.
- * - Online: the invite link while waiting, draw offers, connection notices, Resign or Abort,
- *   Offer draw, and Rematch once the game is over.
+ * - Online: the invite link while waiting (or, for a challenge, who we wait for), draw offers,
+ *   connection notices, Resign or Abort, Offer draw, and Rematch and "Add friend" once it is over.
  */
 import { useEffect, useRef, useState } from 'react';
 import { playSounds } from '../../game/sounds';
 import { opposite, type Color } from '@rook-and-roll/engine';
 import type { GameController } from '../../game/controller';
+import { useAuth } from '../../auth';
+import { friendsApi } from '../../friends/api';
+import { useFriends } from '../../friends/useFriends';
+import { CopyLink } from '../CopyLink';
 import { PlayDialog } from '../PlayDialog';
 import { DrawDialog, ResignDialog } from './EndGameDialog';
 import { Button } from './ui';
@@ -126,7 +130,19 @@ function OnlinePanel({ game, names }: { game: GameController<unknown, unknown>; 
 
   return (
     <div className="space-y-2">
-      {online.waiting && !over && <InviteBox url={online.inviteUrl} />}
+      {online.waiting && !over && !online.game.invited && <InviteBox url={online.inviteUrl} />}
+      {online.waiting && !over && online.game.invited && seat && (
+        <div className="rounded-xl border-2 border-dashed border-stone-400 bg-white px-4 py-3">
+          <p className="font-bold text-stone-900">Waiting for {online.game.invited.name}</p>
+          <p className="text-sm text-stone-600">
+            Your challenge is in their Friends list. The game starts when they accept{game.clock ? ', and so does your clock' : ''}.
+          </p>
+        </div>
+      )}
+      {online.waiting && !over && online.game.invited && !seat && (
+        <Notice tone="stone">This is a challenge between friends. Only {online.game.invited.name} can take the free seat.</Notice>
+      )}
+      {over && online.game.invited?.declined && <Notice tone="stone">{online.game.invited.name} declined the challenge.</Notice>}
       {justStarted && (
         <Notice tone="emerald">
           {joined} joined. The game has started{game.clock ? ' and the clock is running' : ''}.
@@ -160,42 +176,44 @@ function OnlinePanel({ game, names }: { game: GameController<unknown, unknown>; 
       )}
       {over && online.game.rematch.nextId && <Notice tone="emerald">Starting the rematch…</Notice>}
 
+      {over && seat && other && online.game.seats[other]?.signedIn && <AddFriend gameId={online.game.id} name={names[other]} />}
+
       {online.error && <Notice tone="red">{online.error}</Notice>}
     </div>
   );
 }
 
-function InviteBox({ url }: { url: string }) {
-  const [copied, setCopied] = useState(false);
-  const canShare = typeof navigator !== 'undefined' && 'share' in navigator;
-  const copy = async () => {
+/** After a game between two signed-in players: send the opponent a friend request. */
+function AddFriend({ gameId, name }: { gameId: string; name: string }) {
+  const signedIn = useAuth((s) => !!s.user);
+  const run = useFriends((s) => s.run);
+  const [state, setState] = useState<{ busy?: boolean; message?: string; error?: boolean }>({});
+  if (!signedIn) return null;
+  if (state.message) return <Notice tone={state.error ? 'red' : 'emerald'}>{state.message}</Notice>;
+  const add = async () => {
+    setState({ busy: true });
     try {
-      await navigator.clipboard.writeText(url);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    } catch {
-      // Clipboard blocked: the link is selectable in the box.
+      const { result } = await run(() => friendsApi.addOpponent(gameId));
+      setState({
+        message: result === 'friends' ? `You and ${name} are now friends.` : result === 'already-friends' ? `${name} is already your friend.` : `Friend request sent to ${name}.`,
+      });
+    } catch (e) {
+      setState({ message: (e as Error).message, error: true });
     }
   };
+  return (
+    <Button variant="light" disabled={state.busy} onClick={add}>
+      Add {name} as a friend
+    </Button>
+  );
+}
+
+function InviteBox({ url }: { url: string }) {
   return (
     <div className="rounded-xl border-2 border-dashed border-stone-400 bg-white px-4 py-3">
       <p className="font-bold text-stone-900">Waiting for your opponent</p>
       <p className="mb-2 text-sm text-stone-600">Send them this link. The game starts when they open it.</p>
-      <div className="flex gap-2">
-        <input
-          readOnly
-          value={url}
-          onFocus={(e) => e.currentTarget.select()}
-          aria-label="Invite link"
-          className="min-w-0 flex-1 rounded-lg border border-stone-300 bg-stone-50 px-2 py-1.5 font-mono text-sm"
-        />
-        <Button onClick={copy}>{copied ? 'Copied' : 'Copy'}</Button>
-        {canShare && (
-          <Button variant="light" onClick={() => void navigator.share({ title: 'Play me on Rook & Roll', url }).catch(() => {})}>
-            Share
-          </Button>
-        )}
-      </div>
+      <CopyLink url={url} label="Invite link" shareTitle="Play me on Rook & Roll" />
     </div>
   );
 }

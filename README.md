@@ -1,6 +1,6 @@
 # Rook & Roll
 
-Chess, with a twist. Rook & Roll is a catalogue of chess variants you can play against the bot, on one screen, or online with a friend, with or without a chess clock.
+Chess, with a twist. Rook & Roll is a catalogue of chess variants you can play against the bot, on one screen, or online with a friend, with or without a chess clock. Signed-in players can keep a friends list and challenge friends.
 
 Play it at **https://rook-and-roll.ingolikary.workers.dev**.
 
@@ -24,13 +24,15 @@ npm run dev
 ```
 
 Open http://localhost:5173. Stop the server with `Ctrl+C`. For online games, also run
-`npm run dev:server` in a second terminal (see [docs/online-play.md](docs/online-play.md)).
+`npm run dev:server` in a second terminal (see [docs/online-play.md](docs/online-play.md)). For the
+friends list, run `npx wrangler d1 migrations apply rook-and-roll --local` once first (see
+[docs/friends.md](docs/friends.md)).
 
 | Command | What it does |
 | --- | --- |
 | `npm run dev` | Starts the site with live reload |
 | `npm run dev:server` | Builds the site and runs the game server (Worker + game rooms) on port 8787 |
-| `npm test` | Runs the tests (engine, every variant, the bot, online play) |
+| `npm test` | Runs the tests (engine, every variant, the bot, online play, friends database) |
 | `npm run typecheck` | Type-checks every package |
 | `npm run build` | Builds the site into `apps/web/dist` |
 | `npm run preview` | Serves the built site locally |
@@ -59,7 +61,8 @@ from your own computer instead, run `npx wrangler login` once, then `npm run dep
 
 ```text
 apps/web/            The website: catalogue, board, game pages, sign-in (React, Vite, Tailwind)
-apps/server/         The game server: Cloudflare Worker + one Durable Object per online game
+apps/server/         The game server: Cloudflare Worker + one Durable Object per online game, friends API
+migrations/          Database tables (Cloudflare D1) for accounts, friends and challenges
 packages/engine/     The Variant interface, seeded random numbers, shared chess rules, clocks
 packages/variants/   One folder per variant, each exporting a Variant (with its bot hints)
 packages/bot/        The bot: one search that plays every variant (runs in a Web Worker)

@@ -123,8 +123,8 @@ player who started with White. An aborted game has no score.
 
 ## Ready for later
 
-- **Friends list** (signed-in players only) will need a Cloudflare D1 database for accounts and
-  friendships. Seats already record account ids.
+- **Friends list**: done, see [friends.md](friends.md). Challenges keep the friend's seat for
+  their account (`invited` in `GameRecord`).
 - **Ratings and matchmaking** will key on variant + time control preset id (`"3+2"`), both saved in
   every game record (`GameRecord`).
 

@@ -199,7 +199,7 @@ export function useOnlineGame<State, Move>(variant: AnyVariant, conn: OnlineConn
   );
 
   const names = useMemo(() => {
-    const label = (c: Color) => game!.seats[c]?.name ?? 'Waiting for a player';
+    const label = (c: Color) => game!.seats[c]?.name ?? game!.invited?.name ?? 'Waiting for a player';
     return { w: label('w'), b: label('b') };
   }, [game]);
 

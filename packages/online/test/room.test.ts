@@ -188,3 +188,52 @@ describe('Room endings', () => {
     expect(next.record.timeControl).toBe('3+2');
   });
 });
+
+describe('Room challenges to a friend', () => {
+  function challenge() {
+    const creator = Room.newSeat('Ana', 'uid-ana');
+    const room = Room.create({
+      id: 'abcdefghjk',
+      variant: 'evolution',
+      timeControl: '3+2',
+      seed: 7,
+      now: T0,
+      seats: { w: creator },
+      invited: { color: 'b', uid: 'uid-ben', name: 'Ben' },
+    });
+    return { room, wToken: creator.token };
+  }
+
+  it('keeps the free seat for the challenged account only', () => {
+    const { room } = challenge();
+    expect(room.join(null, 'Guest', null, T0)).toMatchObject({ seat: null });
+    expect(room.join(null, 'Cy', 'uid-cy', T0)).toMatchObject({ seat: null });
+    expect(room.publicGame({ w: true, b: false }).invited).toEqual({ name: 'Ben', declined: false });
+    const ben = room.join(null, 'Ben', 'uid-ben', T0);
+    expect(ben).toMatchObject({ seat: 'b', changed: true });
+    expect(room.record.clock!.running).toBe('w');
+    expect(room.publicGame({ w: true, b: true }).invited).toBeNull();
+    expect(room.seatAccounts()).toEqual({ w: { uid: 'uid-ana', name: 'Ana' }, b: { uid: 'uid-ben', name: 'Ben' } });
+  });
+
+  it('gives a signed-in player their seat on another device', () => {
+    const { room, wToken } = challenge();
+    expect(room.join(null, 'Ana', 'uid-ana', T0)).toMatchObject({ seat: 'w', token: wToken, changed: false });
+  });
+
+  it('is called off when declined, and can no longer be joined', () => {
+    const { room } = challenge();
+    expect(room.cancelInvite(true, T0 + 5)).toBe(true);
+    expect(room.status()).toEqual({ kind: 'draw', reason: 'game aborted' });
+    expect(room.publicGame({ w: true, b: false }).invited).toEqual({ name: 'Ben', declined: true });
+    expect(room.join(null, 'Ben', 'uid-ben', T0)).toMatchObject({ seat: null });
+    expect(room.cancelInvite(true, T0 + 6)).toBe(false);
+  });
+
+  it('cannot be cancelled once the friend has sat down', () => {
+    const { room } = challenge();
+    room.join(null, 'Ben', 'uid-ben', T0);
+    expect(room.cancelInvite(false, T0)).toBe(false);
+    expect(room.playing).toBe(true);
+  });
+});

@@ -5,6 +5,7 @@ import { useState } from 'react';
 import type { VariantMeta } from '@rook-and-roll/engine';
 import { CATALOGUE, type Uno } from '@rook-and-roll/variants';
 import { AccountButton } from '../components/AccountDialog';
+import { FriendsButton } from '../components/friends/FriendsDialog';
 import { PlayDialog } from '../components/PlayDialog';
 import { UnoCard } from '../components/uno/UnoCard';
 
@@ -18,7 +19,8 @@ const CARD_STYLE: Record<string, { bg: string; art: () => React.ReactNode }> = {
 export function Catalogue() {
   return (
     <div className="mx-auto max-w-5xl px-4 pb-16 pt-4 sm:px-6">
-      <div className="flex justify-end">
+      <div className="flex justify-end gap-1">
+        <FriendsButton />
         <AccountButton />
       </div>
       <header className="mb-10 mt-4 text-center">

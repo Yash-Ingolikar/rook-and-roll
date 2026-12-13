@@ -12,7 +12,7 @@
  */
 import { DurableObject } from 'cloudflare:workers';
 import type { Color } from '@rook-and-roll/engine';
-import { newGameId, Room, type ClientMessage, type GameRecord, type GameSummary, type ServerMessage } from '@rook-and-roll/online';
+import { newGameId, Room, type ClientMessage, type GameRecord, type GameSummary, type Invite, type ServerMessage } from '@rook-and-roll/online';
 import { verifyIdToken } from './auth';
 import type { Env } from './env';
 
@@ -30,6 +30,8 @@ export interface CreateOptions {
   color: Color;
   name: string;
   uid: string | null;
+  /** A challenge: keep the other seat for this friend's account. */
+  invited?: Invite | null;
 }
 
 /** Biggest message a browser may send. Real messages are well under 1 KB. */
@@ -82,6 +84,7 @@ export class GameRoom extends DurableObject<Env> {
       seed: randomSeed(),
       now: Date.now(),
       seats: { [opts.color]: seat },
+      invited: opts.invited ?? null,
     });
     this.room = room;
     await this.save(room);
@@ -110,6 +113,20 @@ export class GameRoom extends DurableObject<Env> {
     // Forget this visitor once the window has passed (see alarm()).
     await this.ctx.storage.setAlarm(now + windowMs);
     return true;
+  }
+
+  /** A challenge was declined or taken back: call the game off if the friend hasn't sat down yet. */
+  async cancelInvite(declined: boolean): Promise<void> {
+    const room = await this.load();
+    if (!room || !room.cancelInvite(declined, Date.now())) return;
+    await this.save(room);
+    this.broadcast(room);
+  }
+
+  /** The signed-in players in this game (for "add friend" after a game). Server-side only. */
+  async seatAccounts(): Promise<ReturnType<Room['seatAccounts']> | null> {
+    const room = await this.load();
+    return room ? room.seatAccounts() : null;
   }
 
   async summary(): Promise<GameSummary | null> {
