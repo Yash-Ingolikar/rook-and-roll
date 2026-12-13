@@ -3,11 +3,12 @@
  * piece set, and a camera you can turn. It takes the same props as the 2D `Board` (plus a few of
  * its own), so a page can show either. Loaded lazily: three.js is only downloaded here.
  */
-import { Component, useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { CanvasTexture, Group, Plane, Raycaster, RepeatWrapping, SRGBColorSpace, Vector2, Vector3 } from 'three';
 import type { Color } from '@rook-and-roll/engine';
 import type { BoardProps } from '../components/Board';
+import { FailSafe } from '../components/FailSafe';
 import { useSceneGate } from '../game/sceneGate';
 import { useBoardTheme, useSettings } from '../settings';
 import { CameraRig, startPosition } from './CameraRig';
@@ -43,7 +44,7 @@ export default function Board3D(props: Board3DProps) {
 
   return (
     <div className="aspect-[5/4] w-full touch-none select-none overflow-hidden rounded-md bg-[#3b2a1d] shadow-lg" role="grid" aria-label="3D chess board">
-      <WebGLBoundary onError={props.onWebGLError}>
+      <FailSafe onError={props.onWebGLError}>
       <Canvas
         key={quality.level}
         frameloop="demand"
@@ -56,7 +57,7 @@ export default function Board3D(props: Board3DProps) {
       >
         <Scene {...props} shadows={quality.shadows} />
       </Canvas>
-      </WebGLBoundary>
+      </FailSafe>
     </div>
   );
 }
@@ -71,27 +72,19 @@ function webglAvailable(): boolean {
   }
 }
 
-/** If the 3D board crashes while starting, the page falls back to the 2D board instead of a blank square. */
-class WebGLBoundary extends Component<{ onError(): void; children: React.ReactNode }, { failed: boolean }> {
-  state = { failed: false };
-  static getDerivedStateFromError() {
-    return { failed: true };
-  }
-  componentDidCatch() {
-    this.props.onError();
-  }
-  render() {
-    return this.state.failed ? null : this.props.children;
-  }
-}
-
 function Scene(props: Board3DProps & { shadows: boolean }) {
   const { state, move, orientation, autoTurn, fast, resetKey, onSquareClick, shadows } = props;
   const theme = useBoardTheme();
   const animations = useSettings((s) => s.animations);
   const { invalidate } = useThree();
   const pieces = useMemo(() => new Group(), []);
-  const runner = useMemo(() => new SceneRunner(pieces, PIECE_SETS[props.pieceSet ?? DEFAULT_SET] ?? PIECE_SETS[DEFAULT_SET]), [pieces, props.pieceSet]);
+  const pieceSet = PIECE_SETS[props.pieceSet ?? DEFAULT_SET] ?? PIECE_SETS[DEFAULT_SET];
+  // One runner for the board's life; a new piece set rebuilds its models in place.
+  const [runner] = useState(() => new SceneRunner(pieces, pieceSet));
+  useEffect(() => {
+    runner.useSet(pieceSet);
+    invalidate();
+  }, [runner, pieceSet, invalidate]);
   const setBusy = useSceneGate((s) => s.setBusy);
   const busy = useSceneGate((s) => s.busy);
 
@@ -264,6 +257,7 @@ function BoardFrame({ frame, light }: { frame: string; light: string }) {
     t.colorSpace = SRGBColorSpace;
     return t;
   }, [frame, light, showCoordinates]);
+  useEffect(() => () => texture.dispose(), [texture]);
   return (
     <group>
       <mesh position={[0, -0.001, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>

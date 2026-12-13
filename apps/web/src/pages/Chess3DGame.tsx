@@ -6,6 +6,7 @@ import { lazy, Suspense, useState } from 'react';
 import { checkersOf, findKing, type ChessMove, type Color } from '@rook-and-roll/engine';
 import { chess3d, Chess3D } from '@rook-and-roll/variants';
 import { Board } from '../components/Board';
+import { FailSafe } from '../components/FailSafe';
 import { ChoiceOverlay } from '../components/game/ChoiceOverlay';
 import { GameActions } from '../components/game/GameActions';
 import { boardBars } from '../components/game/PlayerBar';
@@ -64,6 +65,8 @@ export function Chess3DGame({ game }: { game: GameController<Chess3D.Chess3DStat
         show2D ? (
           <Board {...boardProps} />
         ) : (
+          // If the 3D code can't load (offline, or an old version after an update), show the flat board.
+          <FailSafe onError={() => setWebglFailed(true)}>
           <Suspense fallback={<div className="flex aspect-[5/4] w-full items-center justify-center rounded-md bg-[#3b2a1d] text-stone-200">Loading the 3D board…</div>}>
             <Board3D
               {...boardProps}
@@ -73,6 +76,7 @@ export function Chess3DGame({ game }: { game: GameController<Chess3D.Chess3DStat
               onWebGLError={() => setWebglFailed(true)}
             />
           </Suspense>
+          </FailSafe>
         )
       }
       {...boardBars(game, orientation, NAMES)}
@@ -82,7 +86,7 @@ export function Chess3DGame({ game }: { game: GameController<Chess3D.Chess3DStat
 
       {webglFailed ? (
         <p className="rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-900 shadow-sm">
-          This device couldn't draw the 3D board, so it shows the flat board. The game goes on as normal.
+          The 3D board couldn't start on this device or connection, so it shows the flat board. The game goes on as normal.
         </p>
       ) : (
         <div className="flex gap-2">

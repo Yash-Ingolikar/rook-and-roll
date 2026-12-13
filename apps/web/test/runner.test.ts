@@ -120,4 +120,39 @@ describe('3D scene runner', () => {
     const king = r.models.get(s.board[sq('e1')]!.id)!;
     expect(r.idOf(king.parts.crown.children[0])).toBe(s.board[sq('e1')]!.id);
   });
+
+  it('snaps back on undo when given the real last move, without throwing', () => {
+    const { group, r } = setup();
+    const s0 = fromFen(START_FEN);
+    r.show(s0, null, true);
+    const a = play(s0, 'e2', 'e4');
+    r.show(a.state, a.move, true);
+    const b = play(a.state, 'e7', 'e5');
+    r.show(b.state, b.move, true);
+    // Undo: back to the position after e4, whose last move is e4 itself.
+    expect(() => r.show(a.state, a.move, true)).not.toThrow();
+    expect(r.busy).toBe(false);
+    expectMatches(r, group, a.state);
+  });
+
+  it('jumps without throwing when a reconnect skips several moves', () => {
+    const { group, r } = setup();
+    const s0 = fromFen(START_FEN);
+    r.show(s0, null, true);
+    const a = play(s0, 'e2', 'e4');
+    const b = play(a.state, 'e7', 'e5');
+    const c = play(b.state, 'g1', 'f3');
+    expect(() => r.show(c.state, c.move, true)).not.toThrow();
+    expect(r.busy).toBe(false);
+    expectMatches(r, group, c.state);
+  });
+
+  it('rebuilds every piece once when the piece set changes', () => {
+    const { group, r } = setup();
+    const s = fromFen(START_FEN);
+    r.show(s, null, true);
+    r.useSet({ ...PIECE_SETS.warriors, id: 'copy' });
+    expectMatches(r, group, s);
+  });
 });
+

@@ -23,6 +23,20 @@ function sameBoard(a: Board, b: Board): boolean {
   return a.every((p, i) => (p?.id ?? null) === (b[i]?.id ?? null) && (p?.kind ?? null) === (b[i]?.kind ?? null));
 }
 
+/**
+ * Is `state` exactly `prev` plus `move`? After an undo or a reconnect that skips moves, `move` is
+ * some other move (often one that can't even be played from `prev`), and the scene must jump.
+ */
+function isNextMove(prev: ChessState, move: ChessMove, state: ChessState): boolean {
+  const mover = prev.board[move.from];
+  if (!mover || mover.color !== move.color || prev.turn !== move.color) return false;
+  try {
+    return sameBoard(applyChessMove(prev, move, STANDARD_RULES).board, state.board);
+  } catch {
+    return false;
+  }
+}
+
 interface Job {
   plan: AnimStep[][];
   /** The board this job ends on, to line every model up with afterwards. */
@@ -52,7 +66,7 @@ export class SceneRunner {
     const prev = this.state;
     this.state = state;
     if (prev && sameBoard(prev.board, state.board)) return;
-    if (!prev || !move || !animate || !sameBoard(applyChessMove(prev, move, STANDARD_RULES).board, state.board)) {
+    if (!prev || !move || !animate || !isNextMove(prev, move, state)) {
       this.snap(state.board);
       return;
     }
