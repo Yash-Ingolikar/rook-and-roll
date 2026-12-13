@@ -216,6 +216,7 @@ export function useOnlineGame<State, Move>(variant: AnyVariant, conn: OnlineConn
     perspective: seat ?? 'w',
     names,
     local: null,
+    bot: null,
     online: {
       seat,
       game: game!,

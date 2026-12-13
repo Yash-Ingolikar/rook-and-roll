@@ -1,32 +1,44 @@
 /**
- * "Play" choices before a game: on this device or online with a friend, the time control, and
- * (online) which army you take. Remembers the last choices.
+ * "Play" choices before a game: two people on this device, against the bot, or online with a
+ * friend; the time control; the bot's difficulty; and (bot and online) which army you take.
+ * Remembers the last choices.
  */
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
-import { TIME_CONTROL_PRESETS } from '@rook-and-roll/engine';
+import { BOT_LEVELS, botLevelById, DEFAULT_BOT_LEVEL } from '@rook-and-roll/bot';
+import { TIME_CONTROL_PRESETS, type Color } from '@rook-and-roll/engine';
 import { getVariant } from '@rook-and-roll/variants';
 import { useAuth } from '../auth';
 import { createOnlineGame } from '../online/api';
-import { useSettings } from '../settings';
+import { useSettings, type PlayPlace } from '../settings';
 import { Dialog } from './Dialog';
 import { Button } from './game/ui';
 
-type Place = 'local' | 'online';
 type ColorChoice = 'w' | 'b' | 'random';
 
-/** Where a local game with these settings lives. Time control goes in the address so a reload keeps it. */
-export function localGamePath(variantId: string, timeControl: string) {
-  return timeControl === 'none' ? `/play/${variantId}` : `/play/${variantId}?tc=${encodeURIComponent(timeControl)}`;
+/**
+ * Where a game on this device lives. The settings go in the address so a reload keeps them:
+ * `/play/uno?tc=3%2B2&bot=hard&you=b` is UNO Chess, 3+2, against the Hard bot, you playing Black.
+ */
+export function localGamePath(variantId: string, timeControl: string, bot?: { level: string; you: Color }) {
+  const query = new URLSearchParams();
+  if (timeControl !== 'none') query.set('tc', timeControl);
+  if (bot) {
+    query.set('bot', bot.level);
+    query.set('you', bot.you);
+  }
+  const q = query.toString();
+  return q ? `/play/${variantId}?${q}` : `/play/${variantId}`;
 }
 
 export function PlayDialog({ variantId, open, onClose }: { variantId: string; open: boolean; onClose(): void }) {
   const settings = useSettings();
   const displayName = useAuth((s) => s.displayName);
   const navigate = useNavigate();
-  const [place, setPlace] = useState<Place>(settings.lastPlace);
+  const [place, setPlace] = useState<PlayPlace>(settings.lastPlace);
   const [timeControl, setTimeControl] = useState(settings.lastTimeControl);
   const [color, setColor] = useState<ColorChoice>(settings.lastColor);
+  const [botLevel, setBotLevel] = useState(botLevelById(settings.lastBotLevel)?.id ?? DEFAULT_BOT_LEVEL);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const variant = getVariant(variantId);
@@ -36,11 +48,13 @@ export function PlayDialog({ variantId, open, onClose }: { variantId: string; op
   }, [open]);
 
   const start = async () => {
-    settings.setLastPlay({ place, timeControl, color });
-    if (place === 'local') {
+    settings.setLastPlay({ place, timeControl, color, botLevel });
+    if (place !== 'online') {
       onClose();
+      const you: Color = color === 'random' ? (Math.random() < 0.5 ? 'w' : 'b') : color;
+      const bot = place === 'bot' ? { level: botLevel, you } : undefined;
       // A fresh navigation key restarts the game even when the address is the same.
-      navigate(localGamePath(variantId, timeControl), { state: { fresh: Date.now() } });
+      navigate(localGamePath(variantId, timeControl, bot), { state: { fresh: Date.now() } });
       return;
     }
     setBusy(true);
@@ -66,23 +80,37 @@ export function PlayDialog({ variantId, open, onClose }: { variantId: string; op
       open={open}
       onClose={onClose}
       title={`Play ${variant?.meta.name ?? ''}`}
-      width="30rem"
+      width="34rem"
       footer={
         <>
           <Button variant="light" onClick={onClose}>
             Cancel
           </Button>
           <Button onClick={start} disabled={busy}>
-            {busy ? 'Starting…' : place === 'local' ? 'Start game' : 'Create invite link'}
+            {busy ? 'Starting…' : place === 'online' ? 'Create invite link' : 'Start game'}
           </Button>
         </>
       }
     >
       <div className="space-y-6">
-        <Group label="Where">
+        <Group label="Opponent" columns={3}>
+          <Choice selected={place === 'bot'} onClick={() => setPlace('bot')} title="The bot" text="Play the computer, at the level you pick." />
           <Choice selected={place === 'local'} onClick={() => setPlace('local')} title="This device" text="Two players take turns on one screen." />
-          <Choice selected={place === 'online'} onClick={() => setPlace('online')} title="Online with a friend" text="Get a link to send. Each plays on their own phone or computer." />
+          <Choice selected={place === 'online'} onClick={() => setPlace('online')} title="Online with a friend" text="Send a link. Each plays on their own device." />
         </Group>
+
+        {place === 'bot' && (
+          <>
+            <Group label="Bot level" wrap>
+              {BOT_LEVELS.map((l) => (
+                <Chip key={l.id} selected={botLevel === l.id} onClick={() => setBotLevel(l.id)}>
+                  {l.name}
+                </Chip>
+              ))}
+            </Group>
+            <p className="-mt-3 text-sm text-stone-500">{botLevelById(botLevel)?.blurb}</p>
+          </>
+        )}
 
         <Group label="Clock" wrap>
           <Chip selected={timeControl === 'none'} onClick={() => setTimeControl('none')}>
@@ -98,7 +126,7 @@ export function PlayDialog({ variantId, open, onClose }: { variantId: string; op
           3+2 means 3 minutes each, plus 2 seconds after every turn. Run out of time and you lose.
         </p>
 
-        {place === 'online' && (
+        {place !== 'local' && (
           <Group label="You play" wrap>
             <Chip selected={color === 'w'} onClick={() => setColor('w')}>
               White
@@ -122,11 +150,11 @@ export function PlayDialog({ variantId, open, onClose }: { variantId: string; op
   );
 }
 
-export function Group({ label, wrap, children }: { label: string; wrap?: boolean; children: React.ReactNode }) {
+export function Group({ label, wrap, columns = 2, children }: { label: string; wrap?: boolean; columns?: 2 | 3; children: React.ReactNode }) {
   return (
     <fieldset>
       <legend className="mb-2 text-sm font-bold uppercase tracking-wide text-stone-500">{label}</legend>
-      <div className={wrap ? 'flex flex-wrap gap-2' : 'grid gap-2 sm:grid-cols-2'}>{children}</div>
+      <div className={wrap ? 'flex flex-wrap gap-2' : `grid gap-2 ${columns === 3 ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}>{children}</div>
     </fieldset>
   );
 }

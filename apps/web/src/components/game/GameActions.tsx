@@ -1,6 +1,7 @@
 /**
  * The buttons and notices under the status line, the same on every game page:
  * - On one screen: Undo, Flip board, New game, How it works, Resign, Offer draw.
+ * - Against the bot: the same, where you resign or offer a draw and the bot answers at once.
  * - Online: the invite link while waiting (or, for a challenge, who we wait for), draw offers,
  *   connection notices, Resign or Abort, Offer draw, and Rematch and "Add friend" once it is over.
  */
@@ -34,14 +35,26 @@ export function GameActions({
   openRules(): void;
 }) {
   const [dialog, setDialog] = useState<'resign' | 'draw' | 'play' | null>(null);
+  const [botDeclined, setBotDeclined] = useState(false);
   const over = game.status.kind !== 'playing';
   const close = () => setDialog(null);
-  const { local, online } = game;
-  const resigner = online?.seat ?? player;
+  const { local, online, bot } = game;
+  // Online you resign for your seat, against the bot for yours, on one screen for the player to act.
+  const resigner = online?.seat ?? (bot ? opposite(bot.seat) : player);
+
+  // "The bot declines" stays up until the next move.
+  useEffect(() => setBotDeclined(false), [game.history.length]);
+  const offerDraw = () => {
+    if (online) online.offerDraw();
+    else if (bot) setBotDeclined(!bot.offerDraw());
+    else setDialog('draw');
+  };
 
   return (
     <>
       {online && <OnlinePanel game={game} names={names} />}
+      {bot && !over && bot.error && <Notice tone="red">The bot got stuck: {bot.error} Try Undo or New game.</Notice>}
+      {bot && !over && botDeclined && <Notice tone="stone">{names[bot.seat]} declines the draw and plays on.</Notice>}
 
       <div className="flex flex-wrap gap-2">
         {local && (
@@ -71,7 +84,7 @@ export function GameActions({
         {(local || online?.seat) && (
           <Button
             variant="light"
-            onClick={() => (online ? online.offerDraw() : setDialog('draw'))}
+            onClick={offerDraw}
             disabled={over || !!online?.waiting || (!!online && online.game.drawOffer === online.seat)}
           >
             {online && online.game.drawOffer === online.seat ? 'Draw offered' : 'Offer draw'}
@@ -86,7 +99,7 @@ export function GameActions({
         names={names}
         onEnd={(result) => (online ? online.resign() : local?.end(result))}
       />
-      {local && <DrawDialog open={dialog === 'draw'} onClose={close} player={player} names={names} onEnd={local.end} />}
+      {local && !bot && <DrawDialog open={dialog === 'draw'} onClose={close} player={player} names={names} onEnd={local.end} />}
       <PlayDialog variantId={game.variant.meta.id} open={dialog === 'play'} onClose={close} />
     </>
   );

@@ -1,14 +1,14 @@
 # Rook & Roll
 
-Chess, with a twist. Rook & Roll is a catalogue of chess variants you can play on one screen or online with a friend, with or without a chess clock. Signed-in players can keep a friends list and challenge friends. A bot is next.
+Chess, with a twist. Rook & Roll is a catalogue of chess variants you can play against the bot, on one screen, or online with a friend, with or without a chess clock. Signed-in players can keep a friends list and challenge friends.
 
 Play it at **https://rook-and-roll.ingolikary.workers.dev**.
 
 | Variant | Status |
 | --- | --- |
-| **Evolution Chess**: every capture levels a piece up and unlocks a new move | Playable (one screen or online) |
-| **UNO Chess**: draw a card each turn, it decides how many moves you get | Playable (one screen or online) |
-| **Territory Chess**: every square you land on is yours, first to 33 squares or checkmate wins | Playable (one screen or online) |
+| **Evolution Chess**: every capture levels a piece up and unlocks a new move | Playable (vs bot, one screen or online) |
+| **UNO Chess**: draw a card each turn, it decides how many moves you get | Playable (vs bot, one screen or online) |
+| **Territory Chess**: every square you land on is yours, first to 33 squares or checkmate wins | Playable (vs bot, one screen or online) |
 
 Add `?seed=123` to a game's address to replay the same card order (useful for UNO Chess bug reports).
 
@@ -32,7 +32,7 @@ friends list, run `npx wrangler d1 migrations apply rook-and-roll --local` once 
 | --- | --- |
 | `npm run dev` | Starts the site with live reload |
 | `npm run dev:server` | Builds the site and runs the game server (Worker + game rooms) on port 8787 |
-| `npm test` | Runs the tests (engine, every variant, online play, friends database) |
+| `npm test` | Runs the tests (engine, every variant, the bot, online play, friends database) |
 | `npm run typecheck` | Type-checks every package |
 | `npm run build` | Builds the site into `apps/web/dist` |
 | `npm run preview` | Serves the built site locally |
@@ -64,12 +64,13 @@ apps/web/            The website: catalogue, board, game pages, sign-in (React, 
 apps/server/         The game server: Cloudflare Worker + one Durable Object per online game, friends API
 migrations/          Database tables (Cloudflare D1) for accounts, friends and challenges
 packages/engine/     The Variant interface, seeded random numbers, shared chess rules, clocks
-packages/variants/   One folder per variant, each exporting a Variant
+packages/variants/   One folder per variant, each exporting a Variant (with its bot hints)
+packages/bot/        The bot: one search that plays every variant (runs in a Web Worker)
 packages/online/     Online play shared by browser and server: messages and game-room rules
 docs/                Architecture notes, decisions, how to add a variant
 ```
 
-Every game mode implements one interface, `Variant` in [`packages/engine/src/variant.ts`](packages/engine/src/variant.ts). The website, the online game server and (soon) the bot only talk to that interface, so a new mode never needs changes elsewhere. See [docs/architecture.md](docs/architecture.md) and [docs/adding-a-variant.md](docs/adding-a-variant.md).
+Every game mode implements one interface, `Variant` in [`packages/engine/src/variant.ts`](packages/engine/src/variant.ts). The website, the online game server and the bot only talk to that interface, so a new mode never needs changes elsewhere. See [docs/architecture.md](docs/architecture.md), [docs/adding-a-variant.md](docs/adding-a-variant.md) and [docs/bot.md](docs/bot.md).
 
 ## Credits
 

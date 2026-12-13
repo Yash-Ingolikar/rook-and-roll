@@ -1,11 +1,13 @@
 /**
  * The two ways into a game:
  * - /play/:variant?tc=3+2   a game on this device (the time control is optional);
+ *   add &bot=hard&you=b to play the bot (here: the Hard bot, you playing Black);
  * - /game/:id               an online game, from "Online with a friend" or a friend's link.
  */
 import { useEffect } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
-import type { AnyVariant } from '@rook-and-roll/engine';
+import { botLevelById, type BotLevelId } from '@rook-and-roll/bot';
+import { opposite, type AnyVariant, type Color } from '@rook-and-roll/engine';
 import { getVariant } from '@rook-and-roll/variants';
 import { useLocalGame } from '../game/useLocalGame';
 import { useOnlineConnection, useOnlineGame, type OnlineConnection } from '../online/useOnlineGame';
@@ -18,13 +20,26 @@ export function LocalGameRoute() {
   const variant = getVariant(id);
   const Page = GAME_PAGES[id];
   if (!variant || !Page) return <NotFound />;
-  const tc = new URLSearchParams(location.search).get('tc');
+  const query = new URLSearchParams(location.search);
+  const tc = query.get('tc');
+  // Against the bot when the address names a known level; you play White unless it says you=b.
+  const level = botLevelById(query.get('bot'))?.id;
+  const you: Color = query.get('you') === 'b' ? 'b' : 'w';
+  const bot = level ? { seat: opposite(you), level } : null;
   // A new navigation (New game in the Play dialog) gets a new key, which starts a fresh game.
-  return <LocalGame key={location.key} variant={variant} timeControl={tc} />;
+  return <LocalGame key={location.key} variant={variant} timeControl={tc} bot={bot} />;
 }
 
-function LocalGame({ variant, timeControl }: { variant: AnyVariant; timeControl: string | null }) {
-  const game = useLocalGame(variant, { timeControl });
+function LocalGame({
+  variant,
+  timeControl,
+  bot,
+}: {
+  variant: AnyVariant;
+  timeControl: string | null;
+  bot: { seat: Color; level: BotLevelId } | null;
+}) {
+  const game = useLocalGame(variant, { timeControl, bot });
   const Page = GAME_PAGES[variant.meta.id];
   return <Page game={game} />;
 }
