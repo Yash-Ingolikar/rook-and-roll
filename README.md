@@ -1,14 +1,14 @@
 # Rook & Roll
 
-Chess, with a twist. Rook & Roll is a catalogue of chess variants you can play on one screen, and soon against a bot or online with friends.
+Chess, with a twist. Rook & Roll is a catalogue of chess variants you can play on one screen or online with a friend, with or without a chess clock. A bot is next.
 
 Play it at **https://rook-and-roll.ingolikary.workers.dev**.
 
 | Variant | Status |
 | --- | --- |
-| **Evolution Chess**: every capture levels a piece up and unlocks a new move | Playable (two players, one screen) |
-| **UNO Chess**: draw a card each turn, it decides how many moves you get | Playable (two players, one screen) |
-| **Territory Chess**: every square you land on is yours, first to 33 squares or checkmate wins | Playable (two players, one screen) |
+| **Evolution Chess**: every capture levels a piece up and unlocks a new move | Playable (one screen or online) |
+| **UNO Chess**: draw a card each turn, it decides how many moves you get | Playable (one screen or online) |
+| **Territory Chess**: every square you land on is yours, first to 33 squares or checkmate wins | Playable (one screen or online) |
 
 Add `?seed=123` to a game's address to replay the same card order (useful for UNO Chess bug reports).
 
@@ -23,14 +23,16 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:5173. Stop the server with `Ctrl+C`.
+Open http://localhost:5173. Stop the server with `Ctrl+C`. For online games, also run
+`npm run dev:server` in a second terminal (see [docs/online-play.md](docs/online-play.md)).
 
 | Command | What it does |
 | --- | --- |
 | `npm run dev` | Starts the site with live reload |
-| `npm test` | Runs the rules tests (engine and every variant) |
+| `npm run dev:server` | Builds the site and runs the game server (Worker + game rooms) on port 8787 |
+| `npm test` | Runs the rules tests (engine, every variant, online play) |
 | `npm run typecheck` | Type-checks every package |
-| `npm run build` | Builds the static site into `apps/web/dist` |
+| `npm run build` | Builds the site into `apps/web/dist` |
 | `npm run preview` | Serves the built site locally |
 | `npm run deploy` | Builds and uploads the site to Cloudflare (needs `npx wrangler login` once) |
 
@@ -56,13 +58,15 @@ from your own computer instead, run `npx wrangler login` once, then `npm run dep
 ## How the code is organised
 
 ```text
-apps/web/            The website: catalogue, board, game pages (React, Vite, Tailwind)
-packages/engine/     The Variant interface, seeded random numbers, shared chess rules
+apps/web/            The website: catalogue, board, game pages, sign-in (React, Vite, Tailwind)
+apps/server/         The game server: Cloudflare Worker + one Durable Object per online game
+packages/engine/     The Variant interface, seeded random numbers, shared chess rules, clocks
 packages/variants/   One folder per variant, each exporting a Variant
+packages/online/     Online play shared by browser and server: messages and game-room rules
 docs/                Architecture notes, decisions, how to add a variant
 ```
 
-Every game mode implements one interface, `Variant` in [`packages/engine/src/variant.ts`](packages/engine/src/variant.ts). The website, the bot and (soon) the online game server only talk to that interface, so a new mode never needs changes elsewhere. See [docs/architecture.md](docs/architecture.md) and [docs/adding-a-variant.md](docs/adding-a-variant.md).
+Every game mode implements one interface, `Variant` in [`packages/engine/src/variant.ts`](packages/engine/src/variant.ts). The website, the online game server and (soon) the bot only talk to that interface, so a new mode never needs changes elsewhere. See [docs/architecture.md](docs/architecture.md) and [docs/adding-a-variant.md](docs/adding-a-variant.md).
 
 ## Credits
 

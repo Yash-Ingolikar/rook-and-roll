@@ -3,6 +3,7 @@
  */
 import { Link } from 'react-router';
 import { squareName, type Attacker, type Board, type Kind, type VariantStatus } from '@rook-and-roll/engine';
+import { AccountButton } from '../AccountDialog';
 import { SettingsButton } from '../SettingsDialog';
 import { ThemePicker } from '../ThemePicker';
 
@@ -13,10 +14,15 @@ export function GameShell({
   title,
   board,
   overlay,
+  top,
+  bottom,
   children,
 }: {
   title: string;
   board: React.ReactNode;
+  /** Above and below the board: the players and their clocks (see PlayerBar). */
+  top?: React.ReactNode;
+  bottom?: React.ReactNode;
   /** Shown over the board, such as a promotion or hit-and-run choice. */
   overlay?: React.ReactNode;
   children: React.ReactNode;
@@ -31,17 +37,20 @@ export function GameShell({
           <h1 className="text-2xl font-extrabold tracking-tight text-stone-900">{title}</h1>
         </div>
         <div className="flex items-center gap-2">
+          <AccountButton />
           <ThemePicker />
           <SettingsButton />
         </div>
       </header>
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
-        <div className="mx-auto w-full max-w-[min(100%,calc(100vh-180px))]">
+        <div className={`mx-auto w-full ${top || bottom ? 'max-w-[min(100%,calc(100vh-290px))] space-y-2' : 'max-w-[min(100%,calc(100vh-180px))]'}`}>
+          {top}
           {/* The board's own box, so a choice can sit exactly over it. */}
           <div className="relative">
             {board}
             {overlay}
           </div>
+          {bottom}
         </div>
         <aside className="flex flex-col gap-4">{children}</aside>
       </div>
@@ -134,39 +143,4 @@ export function resultText(status: VariantStatus, names: { w: string; b: string 
   if (status.kind === 'won') return `${names[status.winner]} wins by ${status.reason}`;
   if (status.kind === 'draw') return `Draw: ${status.reason}`;
   return '';
-}
-
-/** The button row every game page shares. */
-export function Controls({
-  game,
-  clear,
-  flip,
-  openRules,
-  openResign,
-  openDraw,
-}: {
-  game: { undo(): void; reset(): void; canUndo: boolean; status: { kind: string } };
-  clear(): void;
-  flip(): void;
-  openRules(): void;
-  openResign(): void;
-  openDraw(): void;
-}) {
-  const over = game.status.kind !== 'playing';
-  return (
-    <div className="flex flex-wrap gap-2">
-      <Button onClick={() => { game.undo(); clear(); }} disabled={!game.canUndo}>
-        Undo
-      </Button>
-      <Button onClick={flip}>Flip board</Button>
-      <Button onClick={() => { game.reset(); clear(); }}>New game</Button>
-      <Button onClick={openRules}>How it works</Button>
-      <Button variant="light" onClick={openResign} disabled={over}>
-        Resign
-      </Button>
-      <Button variant="light" onClick={openDraw} disabled={over}>
-        Offer draw
-      </Button>
-    </div>
-  );
 }

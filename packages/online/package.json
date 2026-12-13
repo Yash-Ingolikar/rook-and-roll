@@ -1,0 +1,25 @@
+{
+  "name": "@rook-and-roll/online",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Online play shared by the browser and the server: the message protocol and the pure game-room logic (seats, moves, clocks, draws, rematches).",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "tsc --noEmit -p ."
+  },
+  "dependencies": {
+    "@rook-and-roll/engine": "0.1.0",
+    "@rook-and-roll/variants": "0.1.0"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.3",
+    "vitest": "^3.2.4"
+  }
+}

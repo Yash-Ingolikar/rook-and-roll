@@ -94,6 +94,8 @@ export const uno: Variant<UnoState, UnoMove> = {
       ? { kind: 'draw', reason: 'timeout vs too few pieces' }
       : { kind: 'won', winner: opposite(playerToAct(state)), reason: 'timeout' };
   },
+  // Each army keeps its own clock, so a Reverse hands each player the other army's clock.
+  clockSide: (state) => state.chess.turn,
   // Both players see every card drawn; only the order of the draw pile (and the generator that
   // decides future reshuffles) is secret.
   viewFor: (state) => ({ ...state, deck: state.deck.map(() => HIDDEN_CARD), rng: { seed: 0 } }),

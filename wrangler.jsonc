@@ -1,16 +1,32 @@
 // Cloudflare Workers settings for the live site.
 //
-// Today the site is static: Vite builds it into apps/web/dist and Cloudflare serves those files.
-// Every address the app knows (/play/uno and so on) gets index.html, and React Router shows the
-// right page. Online play (step 3) adds a Worker script and Durable Objects to this same file.
+// - The website: Vite builds it into apps/web/dist and Cloudflare serves those files. Every address
+//   the app knows (/play/uno, /game/abc... and so on) gets index.html, and React Router shows the
+//   right page.
+// - The game server: only addresses under /api/ run the Worker script (apps/server/src/index.ts).
+//   Each online game is one Durable Object (GameRoom). SQLite-backed Durable Objects are part of
+//   the Workers free plan.
 //
 // The Worker name must match the name in the Cloudflare dashboard, or builds fail.
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "rook-and-roll",
+  "main": "apps/server/src/index.ts",
   "compatibility_date": "2026-12-12",
   "assets": {
     "directory": "./apps/web/dist",
-    "not_found_handling": "single-page-application"
-  }
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
+  },
+  "durable_objects": {
+    "bindings": [{ "name": "GAME_ROOM", "class_name": "GameRoom" }]
+  },
+  // Never edit or remove a migration once deployed; add a new one instead.
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["GameRoom"] }],
+  "vars": {
+    // Firebase project id (it is public, not a secret). Empty: sign-in is off, everyone is a guest.
+    "FIREBASE_PROJECT_ID": "rook-and-roll"
+  },
+  "observability": { "enabled": true }
 }

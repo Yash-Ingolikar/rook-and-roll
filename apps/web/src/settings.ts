@@ -73,6 +73,12 @@ interface Settings {
   setShowCoordinates(on: boolean): void;
   setSound(on: boolean): void;
   setAnimations(on: boolean): void;
+  /** Last choices in the Play dialog, offered again next time. */
+  lastPlace: 'local' | 'online';
+  /** Preset id such as "3+2", or "none". */
+  lastTimeControl: string;
+  lastColor: 'w' | 'b' | 'random';
+  setLastPlay(choice: { place: 'local' | 'online'; timeControl: string; color: 'w' | 'b' | 'random' }): void;
 }
 
 /** Players who asked their device for less motion start with animations off. */
@@ -90,6 +96,10 @@ export const useSettings = create<Settings>()(
       setShowCoordinates: (showCoordinates) => set({ showCoordinates }),
       setSound: (sound) => set({ sound }),
       setAnimations: (animations) => set({ animations }),
+      lastPlace: 'local',
+      lastTimeControl: 'none',
+      lastColor: 'random',
+      setLastPlay: ({ place, timeControl, color }) => set({ lastPlace: place, lastTimeControl: timeControl, lastColor: color }),
     }),
     { name: 'rook-and-roll-settings' },
   ),

@@ -1,9 +1,11 @@
 /**
  * Home page: every variant as a big card, playable ones first.
  */
-import { Link } from 'react-router';
+import { useState } from 'react';
 import type { VariantMeta } from '@rook-and-roll/engine';
 import { CATALOGUE, type Uno } from '@rook-and-roll/variants';
+import { AccountButton } from '../components/AccountDialog';
+import { PlayDialog } from '../components/PlayDialog';
 import { UnoCard } from '../components/uno/UnoCard';
 
 /** Card colour and picture per variant id. A new variant without an entry gets the default look. */
@@ -15,8 +17,11 @@ const CARD_STYLE: Record<string, { bg: string; art: () => React.ReactNode }> = {
 
 export function Catalogue() {
   return (
-    <div className="mx-auto max-w-5xl px-4 pb-16 pt-12 sm:px-6">
-      <header className="mb-10 text-center">
+    <div className="mx-auto max-w-5xl px-4 pb-16 pt-4 sm:px-6">
+      <div className="flex justify-end">
+        <AccountButton />
+      </div>
+      <header className="mb-10 mt-4 text-center">
         <h1 className="text-5xl font-black tracking-tight text-stone-900 sm:text-6xl">Rook &amp; Roll</h1>
         <p className="mt-3 text-lg text-stone-600">Chess, with a twist. Pick a variant and play.</p>
       </header>
@@ -30,13 +35,14 @@ export function Catalogue() {
       </ul>
 
       <footer className="mt-14 text-center text-sm text-stone-500">
-        Two players on one screen for now. Online play with friends and a bot for every variant are on the way.
+        Play on one screen or online with a friend, with or without a clock. A bot for every variant is on the way.
       </footer>
     </div>
   );
 }
 
 function VariantCard({ meta }: { meta: VariantMeta }) {
+  const [open, setOpen] = useState(false);
   const style = CARD_STYLE[meta.id] ?? { bg: '#f5f5f4', art: () => null };
   const playable = meta.availability === 'playable';
   const body = (
@@ -62,9 +68,12 @@ function VariantCard({ meta }: { meta: VariantMeta }) {
     </div>
   );
   return playable ? (
-    <Link to={`/play/${meta.id}`} className="block h-full" aria-label={`Play ${meta.name}`}>
-      {body}
-    </Link>
+    <>
+      <button type="button" onClick={() => setOpen(true)} className="block h-full w-full text-left" aria-label={`Play ${meta.name}`}>
+        {body}
+      </button>
+      <PlayDialog variantId={meta.id} open={open} onClose={() => setOpen(false)} />
+    </>
   ) : (
     <div className="h-full" aria-disabled="true">
       {body}

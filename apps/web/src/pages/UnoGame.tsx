@@ -1,5 +1,5 @@
 /**
- * UNO Chess on one screen. Player 1 starts with White, Player 2 with Black; a Reverse swaps armies,
+ * UNO Chess, on one screen or online (the controller says which). Player 1 starts with White, Player 2 with Black; a Reverse swaps armies,
  * so the page always names the player and the army they move now.
  */
 import { useMemo, useState } from 'react';
@@ -7,23 +7,26 @@ import { attackersOf, findKing, inCheck, opposite, type ChessMove, type Color } 
 import { uno, Uno } from '@rook-and-roll/variants';
 import { Board } from '../components/Board';
 import { ChoiceOverlay } from '../components/game/ChoiceOverlay';
-import { DrawDialog, ResignDialog } from '../components/game/EndGameDialog';
-import { CheckPanel, Controls, describeAttackers, GameShell, movableText, resultText, StatusBanner } from '../components/game/ui';
+import { GameActions } from '../components/game/GameActions';
+import { boardBars } from '../components/game/PlayerBar';
+import { CheckPanel, describeAttackers, GameShell, movableText, resultText, StatusBanner } from '../components/game/ui';
 import { UnoRules } from '../components/rules/UnoRules';
 import { CARD_COLORS, UnoCard } from '../components/uno/UnoCard';
 import { chessMoveSounds, useGameSounds, type SoundName } from '../game/sounds';
 import { useChessInput } from '../game/useChessInput';
-import { useLocalGame, type HistoryEntry } from '../game/useLocalGame';
+import type { GameController, HistoryEntry } from '../game/controller';
 
 type State = Uno.UnoState;
 type Move = Uno.UnoMove;
 
-const PLAYER: Record<Color, string> = { w: 'Player 1', b: 'Player 2' };
+const DEFAULT_PLAYERS: Record<Color, string> = { w: 'Player 1', b: 'Player 2' };
+type Names = Record<Color, string>;
 const ARMY: Record<Color, string> = { w: 'White', b: 'Black' };
 
-export function UnoGame() {
-  const game = useLocalGame(uno);
+export function UnoGame({ game }: { game: GameController<State, Move> }) {
   const { state, status, history } = game;
+  // Online, players are called by name; on one screen, Player 1 and Player 2.
+  const PLAYER = game.names ?? DEFAULT_PLAYERS;
   const { chess, phase } = state;
   const playing = status.kind === 'playing';
   const seat = Uno.playerToAct(state);
@@ -34,12 +37,12 @@ export function UnoGame() {
     [game.legalMoves],
   );
   const input = useChessInput({ state: chess, legal: chessMoves, play: (move: ChessMove) => game.play({ type: 'chess', move }) });
-  // Player 1 sits at the bottom. A Reverse hands Player 1 the other army, so the board turns with
-  // it: each player's own army always faces them. Flip board turns it on top of that.
+  // You sit at the bottom (Player 1 on one screen). A Reverse hands you the other army, so the
+  // board turns with it: your own army always faces you. Flip board turns it on top of that.
   const [flipped, setFlipped] = useState(false);
-  const orientation: Color = state.swapped !== flipped ? 'b' : 'w';
+  const myArmy = Uno.armyOf(state, game.perspective);
+  const orientation: Color = flipped ? opposite(myArmy) : myArmy;
   const [showRules, setShowRules] = useState(false);
-  const [dialog, setDialog] = useState<'resign' | 'draw' | null>(null);
 
   useGameSounds(history, status, unoSounds);
 
@@ -76,11 +79,12 @@ export function UnoGame() {
           onSquareClick={input.onSquareClick}
         />
       }
+      {...boardBars(game, orientation, PLAYER, (army) => Uno.seatOf(state, army), (army) => `${ARMY[army]} army`)}
       overlay={input.choice && <ChoiceOverlay moves={input.choice} onChoose={input.choose} onCancel={input.cancelChoice} />}
     >
       <StatusBanner status={status}>{banner}</StatusBanner>
 
-      <Table state={state} playing={playing} legal={game.legalMoves} play={game.play} justReversed={justReversed} />
+      <Table state={state} playing={playing} legal={game.legalMoves} play={game.play} justReversed={justReversed} names={PLAYER} />
 
       {checkedArmy && playing && (
         <CheckPanel
@@ -104,20 +108,18 @@ export function UnoGame() {
         </CheckPanel>
       )}
 
-      <Controls
+      <GameActions
         game={game}
+        names={PLAYER}
+        player={seat}
         clear={input.clear}
         flip={() => setFlipped((f) => !f)}
         openRules={() => setShowRules(true)}
-        openResign={() => setDialog('resign')}
-        openDraw={() => setDialog('draw')}
       />
 
-      <TurnLog history={history} />
+      <TurnLog history={history} names={PLAYER} />
 
       <UnoRules open={showRules} onClose={() => setShowRules(false)} />
-      <ResignDialog open={dialog === 'resign'} onClose={() => setDialog(null)} player={seat} names={PLAYER} onEnd={game.end} />
-      <DrawDialog open={dialog === 'draw'} onClose={() => setDialog(null)} player={seat} names={PLAYER} onEnd={game.end} />
     </GameShell>
   );
 }
@@ -129,16 +131,20 @@ function Table({
   legal,
   play,
   justReversed,
+  names,
 }: {
   state: State;
   playing: boolean;
+  /** Empty when you may not act (not your turn online). */
   legal: Move[];
   play(m: Move): void;
   justReversed: boolean;
+  names: Names;
 }) {
   const { phase } = state;
   const seat = Uno.playerToAct(state);
-  const canDraw = playing && phase.kind === 'draw' && legal.length > 0;
+  const canAct = playing && legal.length > 0;
+  const canDraw = canAct && phase.kind === 'draw';
 
   return (
     <section
@@ -148,7 +154,7 @@ function Table({
     >
       <div className="mb-4 grid grid-cols-2 gap-2">
         {(['w', 'b'] as const).map((p) => (
-          <PlayerChip key={p} seat={p} army={Uno.armyOf(state, p)} active={playing && seat === p} skipped={state.skipped === p} />
+          <PlayerChip key={p} name={names[p]} army={Uno.armyOf(state, p)} active={playing && seat === p} skipped={state.skipped === p} />
         ))}
       </div>
 
@@ -193,7 +199,7 @@ function Table({
         </button>
       )}
 
-      {phase.kind === 'pick' && playing && (
+      {phase.kind === 'pick' && canAct && (
         <div className="mt-4">
           <p className="mb-2 text-sm font-semibold text-white/85">Pick the card to play. The others are used.</p>
           <div className="flex flex-wrap gap-2">
@@ -211,7 +217,7 @@ function Table({
         </div>
       )}
 
-      {phase.kind === 'wild' && playing && (
+      {phase.kind === 'wild' && canAct && (
         <div className="mt-4">
           <p className="mb-2 text-sm font-semibold text-white/85">Play the Wild as:</p>
           <div className="flex flex-wrap gap-2">
@@ -229,12 +235,12 @@ function Table({
         </div>
       )}
 
-      <Notices state={state} justReversed={justReversed} playing={playing} />
+      <Notices state={state} justReversed={justReversed} playing={playing} names={names} />
     </section>
   );
 }
 
-function PlayerChip({ seat, army, active, skipped }: { seat: Color; army: Color; active: boolean; skipped: boolean }) {
+function PlayerChip({ name, army, active, skipped }: { name: string; army: Color; active: boolean; skipped: boolean }) {
   return (
     <div
       className={`flex items-center gap-2 rounded-xl px-2.5 py-2 transition ${
@@ -244,7 +250,7 @@ function PlayerChip({ seat, army, active, skipped }: { seat: Color; army: Color;
       <img src={`/pieces/${army}k.svg`} alt="" className="h-8 w-8 shrink-0" />
       {/* After a Reverse the player moves the other army: the King icon and the label follow the army. */}
       <div className="min-w-0 leading-tight">
-        <div className="truncate font-bold">{PLAYER[seat]}</div>
+        <div className="truncate font-bold">{name}</div>
         <div className={`text-xs ${active ? 'text-stone-500' : 'text-white/65'}`}>
           {skipped ? 'Turn skipped' : `${ARMY[army]} army`}
         </div>
@@ -279,7 +285,7 @@ function TurnState({ state, playing }: { state: State; playing: boolean }) {
 }
 
 /** Short notes for what just happened and the rule that matters next. */
-function Notices({ state, justReversed, playing }: { state: State; justReversed: boolean; playing: boolean }) {
+function Notices({ state, justReversed, playing, names: PLAYER }: { state: State; justReversed: boolean; playing: boolean; names: Names }) {
   if (!playing) return null;
   const notes: string[] = [];
   const seat = Uno.playerToAct(state);
@@ -332,7 +338,7 @@ interface LoggedTurn {
 }
 
 /** Every turn so far: who played, the cards, and the moves. Newest first. */
-function TurnLog({ history }: { history: HistoryEntry<State, Move>[] }) {
+function TurnLog({ history, names: PLAYER }: { history: HistoryEntry<State, Move>[]; names: Names }) {
   const turns: LoggedTurn[] = [];
   for (let i = 1; i < history.length; i++) {
     const before = history[i - 1].state;
@@ -354,7 +360,7 @@ function TurnLog({ history }: { history: HistoryEntry<State, Move>[] }) {
   return (
     <div className="max-h-72 overflow-y-auto rounded-xl bg-white px-4 py-3 text-sm shadow-sm">
       {turns.length === 0 ? (
-        <p className="text-stone-500">No turns yet. Player 1 starts with White: draw a card.</p>
+        <p className="text-stone-500">No turns yet. {PLAYER.w} starts with White: draw a card.</p>
       ) : (
         <ol className="space-y-2">
           {[...turns].reverse().map((t) => (

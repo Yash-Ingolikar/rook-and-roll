@@ -1,27 +1,28 @@
 /**
- * Evolution Chess on one screen, two players taking turns.
+ * Evolution Chess: the page for a game on one screen or online (the controller says which).
  */
 import { useState } from 'react';
-import { checkersOf, findKing, type Color } from '@rook-and-roll/engine';
+import { checkersOf, findKing, type ChessMove, type Color } from '@rook-and-roll/engine';
 import { evolution, Evolution } from '@rook-and-roll/variants';
 import { Board } from '../components/Board';
 import { ChoiceOverlay } from '../components/game/ChoiceOverlay';
-import { DrawDialog, ResignDialog } from '../components/game/EndGameDialog';
-import { CheckPanel, Controls, describeAttackers, GameShell, MoveList, movableText, resultText, StatusBanner } from '../components/game/ui';
+import { GameActions } from '../components/game/GameActions';
+import { boardBars } from '../components/game/PlayerBar';
+import { CheckPanel, describeAttackers, GameShell, MoveList, movableText, resultText, StatusBanner } from '../components/game/ui';
 import { EvolutionRules } from '../components/rules/EvolutionRules';
 import { chessMoveSounds, useGameSounds } from '../game/sounds';
 import { useChessInput } from '../game/useChessInput';
-import { useLocalGame } from '../game/useLocalGame';
+import type { GameController } from '../game/controller';
 
-const NAMES = { w: 'White', b: 'Black' };
+const ARMY_NAMES = { w: 'White', b: 'Black' };
 
-export function EvolutionGame() {
-  const game = useLocalGame(evolution);
+export function EvolutionGame({ game }: { game: GameController<Evolution.EvolutionState, ChessMove> }) {
   const { state, status } = game;
+  // Online, players are called by name; on one screen, by army.
+  const NAMES = game.names ?? ARMY_NAMES;
   const input = useChessInput({ state, legal: game.legalMoves, play: game.play });
-  const [orientation, setOrientation] = useState<Color>('w');
+  const [orientation, setOrientation] = useState<Color>(game.perspective);
   const [showRules, setShowRules] = useState(false);
-  const [dialog, setDialog] = useState<'resign' | 'draw' | null>(null);
 
   useGameSounds(game.history, status, (before, after, move) => {
     const s = evolution.status(after);
@@ -55,6 +56,7 @@ export function EvolutionGame() {
           onSquareClick={input.onSquareClick}
         />
       }
+      {...boardBars(game, orientation, NAMES)}
       overlay={input.choice && <ChoiceOverlay moves={input.choice} onChoose={input.choose} onCancel={input.cancelChoice} />}
     >
       <StatusBanner status={status}>{banner}</StatusBanner>
@@ -72,13 +74,13 @@ export function EvolutionGame() {
         </CheckPanel>
       )}
 
-      <Controls
+      <GameActions
         game={game}
+        names={NAMES}
+        player={state.turn}
         clear={input.clear}
         flip={() => setOrientation((o) => (o === 'w' ? 'b' : 'w'))}
         openRules={() => setShowRules(true)}
-        openResign={() => setDialog('resign')}
-        openDraw={() => setDialog('draw')}
       />
 
       <div className="flex flex-wrap gap-x-4 gap-y-1 rounded-xl bg-white px-4 py-3 text-sm text-stone-600 shadow-sm">
@@ -96,8 +98,6 @@ export function EvolutionGame() {
       <MoveList moves={game.moves.map(evolution.moveText)} empty="No moves yet. White starts." />
 
       <EvolutionRules open={showRules} onClose={() => setShowRules(false)} />
-      <ResignDialog open={dialog === 'resign'} onClose={() => setDialog(null)} player={state.turn} names={NAMES} onEnd={game.end} />
-      <DrawDialog open={dialog === 'draw'} onClose={() => setDialog(null)} player={state.turn} names={NAMES} onEnd={game.end} />
     </GameShell>
   );
 }

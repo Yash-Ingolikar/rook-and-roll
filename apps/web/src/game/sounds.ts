@@ -5,7 +5,7 @@
 import { useEffect, useRef } from 'react';
 import type { Board, ChessMove, VariantStatus } from '@rook-and-roll/engine';
 import { useSettings } from '../settings';
-import type { HistoryEntry } from './useLocalGame';
+import type { HistoryEntry } from './controller';
 
 export type SoundName = 'move' | 'capture' | 'check' | 'evolve' | 'end' | 'card' | 'reverse' | 'claim';
 
