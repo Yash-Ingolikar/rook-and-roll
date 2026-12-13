@@ -146,5 +146,5 @@ function TerritoryArt() {
 
 /** A still picture of the Warriors, rendered once from the 3D board, so the catalogue never loads three.js. */
 function Chess3DArt() {
-  return <img src="/cards/chess3d.png" alt="" className="h-full w-full object-cover" aria-hidden="true" />;
+  return <img src="/cards/chess3d.webp" alt="" className="h-full w-full object-cover" aria-hidden="true" />;
 }

@@ -8,9 +8,9 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { Spherical, Vector3 } from 'three';
 import type { Color } from '@rook-and-roll/engine';
 
-/** Start view: 55° down from straight above, 11 squares away. */
-export const START_POLAR = (55 * Math.PI) / 180;
-export const START_DISTANCE = 11;
+/** Start view: 50° down from straight above, 12.5 squares away. */
+export const START_POLAR = (50 * Math.PI) / 180;
+export const START_DISTANCE = 12.5;
 const MIN_POLAR = (20 * Math.PI) / 180;
 const MAX_POLAR = (75 * Math.PI) / 180;
 
@@ -28,6 +28,8 @@ export function CameraRig({ side, resetKey, onUserMove }: { side: Color; resetKe
   userMove.current = onUserMove;
   /** Where the camera is gliding to, or null when it is where it should be. */
   const goal = useRef<{ azimuth: number; polar?: number; distance?: number } | null>(null);
+  /** True while the glide itself moves the camera, so it isn't mistaken for a drag. */
+  const gliding = useRef(false);
   const controls = useMemo(() => {
     const c = new OrbitControls(camera, gl.domElement);
     c.enablePan = false;
@@ -35,21 +37,29 @@ export function CameraRig({ side, resetKey, onUserMove }: { side: Color; resetKe
     c.minPolarAngle = MIN_POLAR;
     c.maxPolarAngle = MAX_POLAR;
     c.minDistance = 7;
-    c.maxDistance = 16;
+    c.maxDistance = 20;
     return c;
   }, [camera, gl]);
   useEffect(() => {
-    const onChange = () => invalidate();
-    // A drag takes over from any glide in progress.
-    const onStart = () => {
-      goal.current = null;
-      userMove.current();
+    // A real drag (the camera moves while a finger or button is down) takes over from any glide.
+    // A tap only presses and releases, so it never cancels a glide.
+    let pressed = false;
+    const onStart = () => (pressed = true);
+    const onEnd = () => (pressed = false);
+    const onChange = () => {
+      if (pressed && !gliding.current) {
+        goal.current = null;
+        userMove.current();
+      }
+      invalidate();
     };
-    controls.addEventListener('change', onChange);
     controls.addEventListener('start', onStart);
+    controls.addEventListener('end', onEnd);
+    controls.addEventListener('change', onChange);
     return () => {
-      controls.removeEventListener('change', onChange);
       controls.removeEventListener('start', onStart);
+      controls.removeEventListener('end', onEnd);
+      controls.removeEventListener('change', onChange);
       controls.dispose();
     };
   }, [controls, invalidate]);
@@ -81,7 +91,9 @@ export function CameraRig({ side, resetKey, onUserMove }: { side: Color; resetKe
     if (g.distance !== undefined) s.radius += (g.distance - s.radius) * k;
     camera.position.setFromSpherical(s);
     camera.lookAt(0, 0, 0);
+    gliding.current = true;
     controls.update();
+    gliding.current = false;
     const close = Math.abs(dAz) < 0.002 && (g.polar === undefined || Math.abs(g.polar - s.phi) < 0.002) && (g.distance === undefined || Math.abs(g.distance - s.radius) < 0.01);
     if (close) goal.current = null;
     invalidate();

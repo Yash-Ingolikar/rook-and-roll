@@ -64,7 +64,7 @@ export function Chess3DGame({ game }: { game: GameController<Chess3D.Chess3DStat
         show2D ? (
           <Board {...boardProps} />
         ) : (
-          <Suspense fallback={<div className="flex aspect-square w-full items-center justify-center rounded-md bg-[#3b2a1d] text-stone-200">Loading the 3D board…</div>}>
+          <Suspense fallback={<div className="flex aspect-[5/4] w-full items-center justify-center rounded-md bg-[#3b2a1d] text-stone-200">Loading the 3D board…</div>}>
             <Board3D
               {...boardProps}
               autoTurn={!game.online && !game.bot && turnCamera}

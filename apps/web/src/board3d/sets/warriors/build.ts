@@ -2,9 +2,9 @@
  * The Warriors models, built from simple shapes. Each model faces +z in its own space; `buildWarrior`
  * turns it to face the enemy (White looks towards -z, Black towards +z).
  *
- * Sizes are in squares (1 = one square). Every piece stands on a coloured disc so the armies are
- * easy to tell apart from any angle. Heights: Swordsman ~0.59, Cannon ~0.62, Archer ~0.69,
- * Horseman ~0.76, Queen ~0.78, King ~0.86.
+ * Sizes are in squares (1 = one square), before `PIECE_SCALE`. Every piece stands on a coloured disc
+ * so the armies are easy to tell apart from any angle. Heights after scaling: Swordsman ~0.75,
+ * Cannon ~0.97, Archer ~0.87, Horseman ~0.89, Queen ~0.99, King ~1.09.
  */
 import { Group, type Object3D } from 'three';
 import type { Color, Kind } from '@rook-and-roll/engine';
@@ -164,6 +164,7 @@ function cannon(c: Color) {
   // A pennant on a pole, so the cannon reads as part of its army from far away.
   body.add(mesh(GEO.cyl, mat(c, 'wood'), { at: [-0.09, 0.37, -0.17], size: [0.012, 0.5, 0.012] }));
   body.add(mesh(GEO.box, mat(c, 'trim'), { at: [-0.03, 0.57, -0.17], size: [0.11, 0.08, 0.01] }));
+  body.scale.setScalar(1.25);
   return { body, parts: { barrel, weapon: barrel, wheelL: wheels[0], wheelR: wheels[1] } };
 }
 
@@ -176,13 +177,20 @@ const BUILDERS: Record<Kind, (c: Color) => { body: Group; parts: Parts }> = {
   k: king,
 };
 
+/** Overall size of every piece. */
+export const PIECE_SCALE = 1.25;
+
 /** Which way each army faces (rotation about y): White looks towards -z, Black towards +z. */
 export const FACING: Record<Color, number> = { w: Math.PI, b: 0 };
 
 export function buildWarrior(kind: Kind, color: Color): PieceModel {
   const { body, parts } = BUILDERS[kind](color);
   const root = new Group();
-  root.add(base(color), body);
+  // Everything is drawn a quarter bigger than the sizes above, so pieces read well on a phone.
+  const holder = new Group();
+  holder.scale.setScalar(PIECE_SCALE);
+  holder.add(base(color), body);
+  root.add(holder);
   root.rotation.y = FACING[color];
   root.userData.facing = FACING[color];
   return { root, parts: { ...parts, body }, kind, color };

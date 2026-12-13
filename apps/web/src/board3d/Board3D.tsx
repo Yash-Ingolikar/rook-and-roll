@@ -3,7 +3,7 @@
  * piece set, and a camera you can turn. It takes the same props as the 2D `Board` (plus a few of
  * its own), so a page can show either. Loaded lazily: three.js is only downloaded here.
  */
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Component, useEffect, useMemo, useRef, useState } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { CanvasTexture, Group, Plane, Raycaster, RepeatWrapping, SRGBColorSpace, Vector2, Vector3 } from 'three';
 import type { Color } from '@rook-and-roll/engine';
@@ -34,9 +34,16 @@ export default function Board3D(props: Board3DProps) {
   const quality3d = useSettings((s) => s.quality3d);
   const quality = useMemo(() => resolveQuality(quality3d, thisDevice()), [quality3d]);
   const [initialSide] = useState(props.orientation);
+  const [supported] = useState(webglAvailable);
+  const { onWebGLError } = props;
+  useEffect(() => {
+    if (!supported) onWebGLError();
+  }, [supported, onWebGLError]);
+  if (!supported) return null;
 
   return (
-    <div className="aspect-square w-full touch-none select-none overflow-hidden rounded-md bg-[#3b2a1d] shadow-lg" role="grid" aria-label="3D chess board">
+    <div className="aspect-[5/4] w-full touch-none select-none overflow-hidden rounded-md bg-[#3b2a1d] shadow-lg" role="grid" aria-label="3D chess board">
+      <WebGLBoundary onError={props.onWebGLError}>
       <Canvas
         key={quality.level}
         frameloop="demand"
@@ -46,17 +53,36 @@ export default function Board3D(props: Board3DProps) {
         onCreated={({ gl }) => {
           gl.domElement.addEventListener('webglcontextlost', () => props.onWebGLError(), { once: true });
         }}
-        fallback={<WebGLFailed onError={props.onWebGLError} />}
       >
         <Scene {...props} shadows={quality.shadows} />
       </Canvas>
+      </WebGLBoundary>
     </div>
   );
 }
 
-function WebGLFailed({ onError }: { onError(): void }) {
-  useEffect(() => onError(), [onError]);
-  return null;
+/** Can this browser draw WebGL at all? Checked once before the 3D board mounts. */
+function webglAvailable(): boolean {
+  try {
+    const c = document.createElement('canvas');
+    return !!(c.getContext('webgl2') ?? c.getContext('webgl'));
+  } catch {
+    return false;
+  }
+}
+
+/** If the 3D board crashes while starting, the page falls back to the 2D board instead of a blank square. */
+class WebGLBoundary extends Component<{ onError(): void; children: React.ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  componentDidCatch() {
+    this.props.onError();
+  }
+  render() {
+    return this.state.failed ? null : this.props.children;
+  }
 }
 
 function Scene(props: Board3DProps & { shadows: boolean }) {
@@ -218,12 +244,20 @@ function BoardFrame({ frame, light }: { frame: string; light: string }) {
       g.font = `bold ${Math.round(unit * 0.3)}px system-ui, sans-serif`;
       g.textAlign = 'center';
       g.textBaseline = 'middle';
+      // Each label faces outwards from its edge, so it reads the right way up from that side.
+      const label = (text: string, x: number, y: number, angle: number) => {
+        g.save();
+        g.translate(x, y);
+        g.rotate(angle);
+        g.fillText(text, 0, 0);
+        g.restore();
+      };
       for (let i = 0; i < 8; i++) {
         const along = unit * (i + 1);
-        g.fillText('abcdefgh'[i], along, size - unit / 4); // White's edge (+z is the bottom of the texture)
-        g.fillText('abcdefgh'[i], along, unit / 4);
-        g.fillText(String(8 - i), unit / 4, along);
-        g.fillText(String(8 - i), size - unit / 4, along);
+        label('abcdefgh'[i], along, size - unit / 4, 0); // White's edge (+z is the bottom of the texture)
+        label('abcdefgh'[i], along, unit / 4, Math.PI); // Black's edge
+        label(String(8 - i), unit / 4, along, Math.PI / 2); // a-file edge
+        label(String(8 - i), size - unit / 4, along, -Math.PI / 2); // h-file edge
       }
     }
     const t = new CanvasTexture(c);

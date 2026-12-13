@@ -37,11 +37,11 @@ describe('Warriors piece set', () => {
     for (const k of KINDS) for (const c of COLORS) expect(set.build(k, c).parts.body).toBeDefined();
   });
 
-  it('makes the King tallest and the Swordsman shortest, all between 0.55 and 0.95', () => {
+  it('makes the King tallest and the Swordsman shortest, all between 0.7 and 1.15', () => {
     const h = Object.fromEntries(KINDS.map((k) => [k, height(set.build(k, 'w').root)]));
     for (const k of KINDS) {
-      expect(h[k]).toBeGreaterThan(0.55);
-      expect(h[k]).toBeLessThan(0.95);
+      expect(h[k]).toBeGreaterThan(0.7);
+      expect(h[k]).toBeLessThan(1.15);
     }
     for (const k of KINDS.filter((k) => k !== 'k')) expect(h.k).toBeGreaterThan(h[k]);
     for (const k of KINDS.filter((k) => k !== 'p')) expect(h.p).toBeLessThan(h[k]);
