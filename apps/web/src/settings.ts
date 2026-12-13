@@ -62,6 +62,8 @@ export const TERRITORY_TINTS: Record<'w' | 'b', string> = {
   b: 'rgba(37, 99, 235, 0.5)', // blue
 };
 
+export type Quality3d = 'auto' | 'low' | 'high';
+
 /** Where a game is played: two people on this device, against the bot, or online. */
 export type PlayPlace = 'local' | 'bot' | 'online';
 
@@ -72,6 +74,12 @@ interface Settings {
   sound: boolean;
   /** Pieces slide to their new square instead of jumping. */
   animations: boolean;
+  /** 3D Chess picture quality: "auto" picks Low on phones and small machines. */
+  quality3d: Quality3d;
+  /** 3D Chess on one screen: turn the camera to the player to move after each move. */
+  turnCamera: boolean;
+  setQuality3d(q: Quality3d): void;
+  setTurnCamera(on: boolean): void;
   setBoardTheme(id: string): void;
   setShowCoordinates(on: boolean): void;
   setSound(on: boolean): void;
@@ -101,6 +109,10 @@ export const useSettings = create<Settings>()(
       setShowCoordinates: (showCoordinates) => set({ showCoordinates }),
       setSound: (sound) => set({ sound }),
       setAnimations: (animations) => set({ animations }),
+      quality3d: 'auto',
+      turnCamera: true,
+      setQuality3d: (quality3d) => set({ quality3d }),
+      setTurnCamera: (turnCamera) => set({ turnCamera }),
       lastPlace: 'local',
       lastTimeControl: 'none',
       lastColor: 'random',
