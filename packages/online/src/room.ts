@@ -52,6 +52,21 @@ export interface GameRecord {
   result: VariantStatus | null;
   drawOffer: Color | null;
   rematch: { w: boolean; b: boolean; nextId: string | null };
+  /**
+   * A challenge to a friend: the empty seat is kept for that account, so nobody else can take it
+   * with the link. Missing in games started with a share link.
+   */
+  invited?: Invite | null;
+}
+
+export interface Invite {
+  color: Color;
+  /** Account id of the challenged friend. */
+  uid: string;
+  /** Their display name, to say who we are waiting for. */
+  name: string;
+  /** Set when they said no (the game is then called off). */
+  declined?: boolean;
 }
 
 export interface NewGameOptions {
@@ -62,6 +77,8 @@ export interface NewGameOptions {
   now: number;
   /** Seats filled from the start (the creator; both players in a rematch). */
   seats: Partial<Record<Color, Seat>>;
+  /** Keep the empty seat for this friend (a challenge). */
+  invited?: Invite | null;
 }
 
 export type ActionResult =
@@ -106,6 +123,7 @@ export class Room {
       result: null,
       drawOffer: null,
       rematch: { w: false, b: false, nextId: null },
+      invited: opts.invited ?? null,
     });
   }
 
@@ -139,7 +157,8 @@ export class Room {
 
   /**
    * A connection arrives. A known token gets its seat back; otherwise the first free seat is
-   * taken (that is how a share link works); otherwise the visitor watches.
+   * taken (that is how a share link works); otherwise the visitor watches. In a challenge the free
+   * seat only goes to the challenged friend's account.
    */
   join(token: string | null | undefined, name: unknown, uid: string | null, now: number): { seat: Color | null; token: string | null; changed: boolean } {
     const known = this.seatOf(token);
@@ -155,6 +174,8 @@ export class Room {
     }
     const free = (['w', 'b'] as const).find((c) => this.record.seats[c] === null);
     if (!free || !this.playing) return { seat: null, token: null, changed: false };
+    const invited = this.record.invited;
+    if (invited && invited.color === free && invited.uid !== uid) return { seat: null, token: null, changed: false };
     const seat = Room.newSeat(name, uid);
     this.record.seats[free] = seat;
     // Both seats filled: the game starts, and so does the first player's clock.
@@ -163,6 +184,24 @@ export class Room {
     }
     this.touch(now);
     return { seat: free, token: seat.token, changed: true };
+  }
+
+  /**
+   * A challenge was declined (or taken back) before the friend sat down: call the game off.
+   * Returns true if anything changed.
+   */
+  cancelInvite(declined: boolean, now: number): boolean {
+    const invited = this.record.invited;
+    if (!invited || this.record.seats[invited.color] || !this.playing) return false;
+    invited.declined = declined;
+    this.end({ kind: 'draw', reason: 'game aborted' }, now);
+    return true;
+  }
+
+  /** Signed-in players in the seats. Server-side only: account ids must never reach a browser. */
+  seatAccounts(): Record<Color, { uid: string; name: string } | null> {
+    const of = (s: Seat | null) => (s?.uid ? { uid: s.uid, name: s.name } : null);
+    return { w: of(this.record.seats.w), b: of(this.record.seats.b) };
   }
 
   /** Ends the game on time if the running clock has run out. Returns true if it did. */
@@ -308,6 +347,7 @@ export class Room {
       rematch: { ...r.rematch },
       canAbort: this.canAbort(),
       createdAt: r.createdAt,
+      invited: r.invited && !r.seats[r.invited.color] ? { name: r.invited.name, declined: !!r.invited.declined } : null,
     };
   }
 

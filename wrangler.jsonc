@@ -6,6 +6,9 @@
 // - The game server: only addresses under /api/ run the Worker script (apps/server/src/index.ts).
 //   Each online game is one Durable Object (GameRoom). SQLite-backed Durable Objects are part of
 //   the Workers free plan.
+// - The database: accounts, friends and challenges live in one D1 database (free plan: 5 GB,
+//   5 million rows read and 100,000 written a day; past that it errors until the next day and
+//   never bills). Its tables are in migrations/.
 //
 // The Worker name must match the name in the Cloudflare dashboard, or builds fail.
 {
@@ -19,6 +22,14 @@
     "not_found_handling": "single-page-application",
     "run_worker_first": ["/api/*"]
   },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "rook-and-roll",
+      "database_id": "f923e560-6c9c-4159-97fc-c7fcbce2ab31",
+      "migrations_dir": "migrations"
+    }
+  ],
   "durable_objects": {
     "bindings": [{ "name": "GAME_ROOM", "class_name": "GameRoom" }]
   },

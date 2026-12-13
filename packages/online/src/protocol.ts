@@ -40,6 +40,8 @@ export interface PublicGame {
   /** True while the game can still be called off without a result (the second player has not acted yet). */
   canAbort: boolean;
   createdAt: number;
+  /** A challenge to a friend whose seat is still empty: whom we are waiting for, and whether they said no. */
+  invited?: { name: string; declined: boolean } | null;
 }
 
 /** One step of a game: the state after `move` (the start position has no move), as this player may see it. */
