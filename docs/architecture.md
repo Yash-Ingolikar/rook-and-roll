@@ -9,8 +9,9 @@ This page is the short version that lives with the code.
 | Part | Where | Status |
 | --- | --- | --- |
 | Rules engine and `Variant` interface | `packages/engine` | Done |
-| Variant plugins | `packages/variants` | Evolution, UNO and Territory Chess done |
+| Variant plugins | `packages/variants` | Evolution, UNO, Territory and 3D Chess done |
 | Website (catalogue, 2D board, local and online play) | `apps/web` | Done |
+| 3D board and piece sets (React Three Fiber, lazy-loaded) | `apps/web/src/board3d` | Warriors set done |
 | Bot (one search for every variant, in a Web Worker) | `packages/bot`, `apps/web/src/bot` | Done |
 | Chess clocks (local and online) | `packages/engine/src/clock.ts` | Done |
 | Online play rules (seats, moves, clocks, draws, rematch) | `packages/online` | Done |
@@ -21,7 +22,8 @@ This page is the short version that lives with the code.
 
 See [online-play.md](online-play.md) for how online games, clocks and sign-in work,
 [bot.md](bot.md) for how the bot thinks and how a variant makes it play well, and
-[friends.md](friends.md) for friends and challenges.
+[friends.md](friends.md) for friends and challenges, and [piece-sets.md](piece-sets.md) for the 3D board
+and how to add a 3D piece set.
 
 ## Rules every variant follows
 

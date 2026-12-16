@@ -14,6 +14,7 @@ const CARD_STYLE: Record<string, { bg: string; art: () => React.ReactNode }> = {
   evolution: { bg: '#dbeafe', art: EvolutionArt },
   uno: { bg: '#fee2e2', art: UnoArt },
   territory: { bg: '#dcfce7', art: TerritoryArt },
+  chess3d: { bg: '#fef3c7', art: Chess3DArt },
 };
 
 export function Catalogue() {
@@ -141,4 +142,9 @@ function TerritoryArt() {
       })}
     </svg>
   );
+}
+
+/** A still picture of the Warriors, rendered once from the 3D board, so the catalogue never loads three.js. */
+function Chess3DArt() {
+  return <img src="/cards/chess3d.webp" alt="" className="h-full w-full object-cover" aria-hidden="true" />;
 }

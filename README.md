@@ -9,6 +9,7 @@ Play it at **https://rook-and-roll.ingolikary.workers.dev**.
 | **Evolution Chess**: every capture levels a piece up and unlocks a new move | Playable (vs bot, one screen or online) |
 | **UNO Chess**: draw a card each turn, it decides how many moves you get | Playable (vs bot, one screen or online) |
 | **Territory Chess**: every square you land on is yours, first to 33 squares or checkmate wins | Playable (vs bot, one screen or online) |
+| **3D Chess**: normal chess with animated 3D toy warriors; every capture is a little fight | Playable (vs bot, one screen or online) |
 
 Add `?seed=123` to a game's address to replay the same card order (useful for UNO Chess bug reports).
 

@@ -2,7 +2,7 @@
  * Player settings: board theme, sound, piece animation, coordinates. Saved in this browser.
  */
 import { useState } from 'react';
-import { useSettings } from '../settings';
+import { useSettings, type Quality3d } from '../settings';
 import { Dialog } from './Dialog';
 import { ThemePicker } from './ThemePicker';
 
@@ -38,8 +38,37 @@ function SettingsDialog({ open, onClose }: { open: boolean; onClose(): void }) {
         <Row title="Sound effects" text="Moves, captures, check, level-ups, cards and claimed squares.">
           <Switch on={s.sound} onChange={s.setSound} label="Sound effects" />
         </Row>
-        <Row title="Piece animation" text="Pieces slide to their new square.">
+        <Row title="Piece animation" text="Pieces slide to their new square. In 3D Chess, the fights.">
           <Switch on={s.animations} onChange={s.setAnimations} label="Piece animation" />
+        </Row>
+        <Row title="3D picture quality" text="Auto picks Low on phones: no shadows, fewer pixels, smoother.">
+          <select
+            value={s.quality3d}
+            onChange={(e) => s.setQuality3d(e.target.value as Quality3d)}
+            aria-label="3D picture quality"
+            className="rounded-lg border border-stone-300 bg-white px-2 py-1.5 text-sm font-semibold text-stone-800"
+          >
+            <option value="auto">Auto</option>
+            <option value="low">Low</option>
+            <option value="high">High</option>
+          </select>
+        </Row>
+        <Row title="Turn the 3D camera" text="3D Chess on one screen: the view turns to whoever moves next.">
+          <Switch on={s.turnCamera} onChange={s.setTurnCamera} label="Turn the 3D camera" />
+        </Row>
+        <Row title="3D scene" text="3D Chess: a bright day, or dusk with torchlight.">
+          <select
+            value={s.scene3d}
+            onChange={(e) => s.setScene3d(e.target.value as 'day' | 'dusk')}
+            aria-label="3D scene"
+            className="rounded-lg border border-stone-300 bg-white px-2 py-1.5 text-sm font-semibold text-stone-800"
+          >
+            <option value="day">Day</option>
+            <option value="dusk">Dusk</option>
+          </select>
+        </Row>
+        <Row title="Cinematic captures" text="3D Chess: the camera closes in on each fight and it plays slower. Off keeps captures quick.">
+          <Switch on={s.cinematic} onChange={s.setCinematic} label="Cinematic captures" />
         </Row>
         <Row title="Coordinates" text="Letters and numbers on the board edge.">
           <Switch on={s.showCoordinates} onChange={s.setShowCoordinates} label="Coordinates" />

@@ -3,6 +3,7 @@
  * Every page takes a `GameController`, so the same page serves local and online games.
  */
 import type { GameController } from '../game/controller';
+import { Chess3DGame } from './Chess3DGame';
 import { EvolutionGame } from './EvolutionGame';
 import { TerritoryGame } from './TerritoryGame';
 import { UnoGame } from './UnoGame';
@@ -14,4 +15,5 @@ export const GAME_PAGES: Record<string, GamePage> = {
   evolution: EvolutionGame,
   uno: UnoGame,
   territory: TerritoryGame,
+  chess3d: Chess3DGame,
 };

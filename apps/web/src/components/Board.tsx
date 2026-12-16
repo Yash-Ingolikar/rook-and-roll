@@ -17,6 +17,8 @@ export interface BoardProps {
   /** Legal moves of the selected piece, to draw as hints. */
   hints: ChessMove[];
   lastMove?: { from: Square; to: Square } | null;
+  /** The full last move, for boards that animate it (the 3D board). The 2D board only uses `lastMove`. */
+  move?: ChessMove | null;
   /** Square of a King in check, drawn in red. */
   checkSquare?: Square | null;
   /** Squares the selected King may not step on because they are attacked. */

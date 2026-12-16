@@ -24,3 +24,6 @@
    every mode looks, sounds and behaves the same.
 7. Write the rulebook text next to the rules, like `evolution/rulebook.ts`, so the rules screen
    and the code never disagree.
+8. Chess-based variants can show the 3D board too: `Board3D` in `apps/web/src/board3d/` takes the same
+   props as `Board` plus the full last move (see `pages/Chess3DGame.tsx` and [piece-sets.md](piece-sets.md)).
+   Its animations assume standard chess moves.
