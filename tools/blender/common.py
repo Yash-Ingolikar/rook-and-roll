@@ -1,0 +1,279 @@
+"""Shared helpers for building the Warriors set in headless Blender.
+
+Characters are a Quaternius Universal Base Character (CC0) with a free
+Quaternius outfit (CC0) plus armour, crowns and props made here in code.
+Pack locations come from the QPACKS environment variable (default
+/tmp/qpacks), laid out as unpacked from the pack zips:
+  base/    Universal Base Characters[Standard]
+  outfits/ Modular Character Outfits - Fantasy[Standard]
+  ual1/ ual2/  Universal Animation Library 1 and 2 [Standard]
+"""
+import bpy, bmesh, math, os
+from mathutils import Vector
+
+QP = os.environ.get("QPACKS", "/tmp/qpacks")
+OUTFITS = f"{QP}/outfits/Modular Character Outfits - Fantasy[Standard]/Exports/glTF (Godot-Unreal)/Outfits/"
+BASE = f"{QP}/base/Universal Base Characters[Standard]/Base Characters/Godot - UE/"
+HAIR = f"{QP}/base/Universal Base Characters[Standard]/Hairstyles/Rigged to Head Bone/glTF (Godot -Unreal)/"
+UAL = [f"{QP}/ual1/Universal Animation Library[Standard]/Unreal-Godot/UAL1_Standard.glb",
+       f"{QP}/ual2/Universal Animation Library 2[Standard]/Unreal-Godot/UAL2_Standard.glb"]
+
+
+def reset():
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+
+
+def _import(path):
+    before = set(bpy.data.objects)
+    bpy.ops.import_scene.gltf(filepath=path)
+    return [o for o in bpy.data.objects if o not in before]
+
+
+def material(name, color, metal=0.0, rough=0.5):
+    m = bpy.data.materials.new(name)
+    m.use_nodes = True
+    b = m.node_tree.nodes["Principled BSDF"]
+    b.inputs["Base Color"].default_value = (*color, 1)
+    b.inputs["Metallic"].default_value = metal
+    b.inputs["Roughness"].default_value = rough
+    return m
+
+
+def character(outfit, body="Male", keep_hands=True, hair=None):
+    """Import an outfit, its base body's head (and hands), on one armature.
+
+    Returns (armature, list of mesh objects)."""
+    new = _import(OUTFITS + outfit + ".gltf")
+    arm = [o for o in new if o.type == "ARMATURE"][0]
+    meshes = [o for o in new if o.type == "MESH" and o.parent == arm]
+    for o in new:
+        if o.type == "MESH" and o.parent is None:
+            bpy.data.objects.remove(o)
+    bnew = _import(BASE + f"Superhero_{body}_FullBody.gltf")
+    barm = [o for o in bnew if o.type == "ARMATURE"][0]
+    neck_z = (arm.matrix_world @ arm.data.bones["neck_01"].head_local).z
+    wrist_x = abs((arm.matrix_world @ arm.data.bones["lowerarm_l"].head_local).x) - 0.02
+    for o in bnew:
+        if o.type != "MESH" or o.parent != barm:
+            continue
+        mw = o.matrix_world.copy()
+        o.parent = arm
+        o.matrix_world = mw
+        for m in o.modifiers:
+            if m.type == "ARMATURE":
+                m.object = arm
+        if o.name.startswith("SuperHero"):
+            bm = bmesh.new()
+            bm.from_mesh(o.data)
+            dead = []
+            for v in bm.verts:
+                w = o.matrix_world @ v.co
+                if w.z >= neck_z - 0.02:
+                    continue
+                if keep_hands and abs(w.x) > wrist_x:
+                    continue
+                dead.append(v)
+            bmesh.ops.delete(bm, geom=dead, context="VERTS")
+            bm.to_mesh(o.data)
+            bm.free()
+            o.name = "skin"
+        meshes.append(o)
+    bpy.data.objects.remove(barm)
+    for o in list(bpy.data.objects):
+        if o.parent is None and o.type == "MESH":
+            bpy.data.objects.remove(o)
+    if hair:
+        for o in _import(HAIR + hair + ".gltf"):
+            if o.type == "MESH":
+                mw = o.matrix_world.copy()
+                o.parent = arm
+                o.matrix_world = mw
+                o.modifiers.clear()
+                o.parent_type = "BONE"
+                o.parent_bone = "Head"
+                o.matrix_world = mw
+                meshes.append(o)
+            elif o.type == "ARMATURE":
+                bpy.data.objects.remove(o)
+    return arm, meshes
+
+
+def attach(arm, obj, bone):
+    """Rigidly attach obj (built in world space, rest pose) to a bone."""
+    bpy.ops.object.select_all(action="DESELECT")
+    obj.select_set(True)
+    arm.select_set(True)
+    bpy.context.view_layer.objects.active = arm
+    arm.data.bones.active = arm.data.bones[bone]
+    bpy.ops.object.parent_set(type="BONE", keep_transform=True)
+    return obj
+
+
+def shell(arm, name, bone, a, b, sources, rings=10, segs=36, gap=0.012, thick=0.01,
+          maxr=0.14, keep=None, flare=0.06, smooth=4, mat=None, t0=0.0, t1=1.0, rim=None):
+    """Rigid armour plate fitted around the segment a->b (world, rest pose).
+
+    Samples every vertex of `sources` near the segment, takes the outermost
+    radius per ring and angle, smooths it into a clean plate, flares the
+    ends a little, gives it thickness and attaches it to `bone`."""
+    a, b = Vector(a), Vector(b)
+    ax = b - a
+    L = ax.length
+    d = ax / L
+    u = d.orthogonal().normalized()
+    v = d.cross(u)
+    R = [[0.0] * segs for _ in range(rings)]
+    dg = bpy.context.evaluated_depsgraph_get()
+    for src in sources:
+        ev = src.evaluated_get(dg)
+        me = ev.to_mesh()
+        mw = src.matrix_world
+        for vert in me.vertices:
+            p = mw @ vert.co
+            if keep and not keep(p):
+                continue
+            rel = p - a
+            t = rel.dot(d) / L
+            if t < t0 - 0.03 or t > t1 + 0.03:
+                continue
+            r = rel - d * (t * L)
+            dist = r.length
+            if dist > maxr:
+                continue
+            ang = math.atan2(r.dot(v), r.dot(u)) % (2 * math.pi)
+            i = min(rings - 1, max(0, int((t - t0) / (t1 - t0) * rings)))
+            j = int(ang / (2 * math.pi) * segs) % segs
+            R[i][j] = max(R[i][j], dist)
+        ev.to_mesh_clear()
+    # fill holes, then smooth
+    for _ in range(segs):
+        for i in range(rings):
+            for j in range(segs):
+                if R[i][j] == 0:
+                    n = [R[i][(j - 1) % segs], R[i][(j + 1) % segs]] + ([R[i - 1][j]] if i else []) + ([R[i + 1][j]] if i < rings - 1 else [])
+                    n = [x for x in n if x]
+                    if n:
+                        R[i][j] = sum(n) / len(n)
+    for _ in range(smooth):
+        R = [[(R[i][j] * 2 + R[i][(j - 1) % segs] + R[i][(j + 1) % segs] +
+               (R[i - 1][j] if i else R[i][j]) + (R[i + 1][j] if i < rings - 1 else R[i][j])) / 6
+              for j in range(segs)] for i in range(rings)]
+    me = bpy.data.meshes.new(name)
+    bm = bmesh.new()
+    grid = []
+    for i in range(rings + 1):
+        ii = min(i, rings - 1)
+        ip = max(i - 1, 0)
+        t = t0 + (t1 - t0) * i / rings
+        end = 1 + flare * (1 if i in (0, rings) else 0)
+        row = []
+        for j in range(segs):
+            ang = 2 * math.pi * (j + 0.5) / segs
+            r = (max(R[ii][j], R[ip][j]) + gap) * end
+            row.append(bm.verts.new(a + d * (t * L) + (u * math.cos(ang) + v * math.sin(ang)) * r))
+        grid.append(row)
+    for i in range(rings):
+        for j in range(segs):
+            bm.faces.new((grid[i][j], grid[i][(j + 1) % segs], grid[i + 1][(j + 1) % segs], grid[i + 1][j]))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    bm.to_mesh(me)
+    bm.free()
+    o = bpy.data.objects.new(name, me)
+    bpy.context.scene.collection.objects.link(o)
+    so = o.modifiers.new("solid", "SOLIDIFY")
+    so.thickness = thick
+    so.offset = 1
+    sub = o.modifiers.new("sub", "SUBSURF")
+    sub.levels = sub.render_levels = 1
+    for p in me.polygons:
+        p.use_smooth = True
+    if mat:
+        o.data.materials.append(mat)
+    return attach(arm, o, bone)
+
+
+def bone_point(arm, bone, t=0.0):
+    b = arm.data.bones[bone]
+    return arm.matrix_world @ b.head_local.lerp(b.tail_local, t)
+
+
+def lathe(name, profile, axis_from, axis_to, segments=32, scale_xy=(1, 1)):
+    """Revolve (radius, t) profile along the segment axis_from->axis_to (t in 0..1)."""
+    me = bpy.data.meshes.new(name)
+    bm = bmesh.new()
+    rings = []
+    for i in range(segments):
+        a = 2 * math.pi * i / segments
+        rings.append([bm.verts.new((r * math.cos(a) * scale_xy[0], r * math.sin(a) * scale_xy[1], t)) for r, t in profile])
+    for i in range(segments):
+        r0, r1 = rings[i], rings[(i + 1) % segments]
+        for j in range(len(profile) - 1):
+            bm.faces.new((r0[j], r0[j + 1], r1[j + 1], r1[j]))
+    bm.normal_update()
+    bm.to_mesh(me)
+    bm.free()
+    o = bpy.data.objects.new(name, me)
+    bpy.context.scene.collection.objects.link(o)
+    d = Vector(axis_to) - Vector(axis_from)
+    o.scale = (1, 1, d.length)
+    o.rotation_euler = d.to_track_quat("Z", "Y").to_euler()
+    o.location = axis_from
+    for p in me.polygons:
+        p.use_smooth = True
+    return o
+
+
+def load_clips(arm, wanted):
+    """Import the animation libraries and keep only `wanted` clips
+    (dict new_name -> library clip name), retargeted by bone name."""
+    before_acts = set(bpy.data.actions)
+    for f in UAL:
+        for o in _import(f):
+            bpy.data.objects.remove(o)
+    keep = {}
+    for new, src in wanted.items():
+        a = [x for x in bpy.data.actions if x not in before_acts and x.name.startswith(src + "_")][0]
+        c = a.copy()
+        c.name = new
+        keep[new] = c
+    for a in list(bpy.data.actions):
+        if a not in keep.values():
+            bpy.data.actions.remove(a)
+    arm.animation_data_create()
+    for name, act in keep.items():
+        tr = arm.animation_data.nla_tracks.new()
+        tr.name = name
+        st = tr.strips.new(name, int(act.frame_range[0]), act)
+        tr.mute = True
+    return keep
+
+
+def studio(target_z=0.9, cam=(1.8, -3.4, 1.6), size=(600, 800), samples=64):
+    sc = bpy.context.scene
+    bpy.ops.mesh.primitive_plane_add(size=10)
+    g = bpy.context.object
+    g.data.materials.append(material("ground", (0.12, 0.07, 0.035), rough=0.8))
+    for loc, e in (((2, -3, 3), 500), ((-3, -1, 2), 220), ((0, 3, 3), 350)):
+        bpy.ops.object.light_add(type="AREA", location=loc)
+        l = bpy.context.object
+        l.data.energy = e
+        l.data.size = 2
+        l.rotation_euler = (Vector((0, 0, 1)) - Vector(loc)).to_track_quat("-Z", "Y").to_euler()
+    bpy.ops.object.camera_add(location=cam)
+    c = bpy.context.object
+    c.rotation_euler = (Vector((0, 0, target_z)) - c.location).to_track_quat("-Z", "Y").to_euler()
+    sc.camera = c
+    sc.world = bpy.data.worlds.new("w")
+    sc.world.use_nodes = True
+    sc.world.node_tree.nodes["Background"].inputs[0].default_value = (0.6, 0.65, 0.7, 1)
+    sc.render.engine = "CYCLES"
+    sc.cycles.samples = samples
+    sc.cycles.use_denoising = False
+    sc.render.resolution_x, sc.render.resolution_y = size
+    return c
+
+
+def render(path):
+    bpy.context.scene.render.filepath = path
+    bpy.ops.render.render(write_still=True)
+    print("RENDERED", path)
