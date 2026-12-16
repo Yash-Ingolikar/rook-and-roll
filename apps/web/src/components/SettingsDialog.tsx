@@ -56,6 +56,9 @@ function SettingsDialog({ open, onClose }: { open: boolean; onClose(): void }) {
         <Row title="Turn the 3D camera" text="3D Chess on one screen: the view turns to whoever moves next.">
           <Switch on={s.turnCamera} onChange={s.setTurnCamera} label="Turn the 3D camera" />
         </Row>
+        <Row title="Cinematic captures" text="3D Chess: the camera closes in on each fight and it plays slower. Off keeps captures quick.">
+          <Switch on={s.cinematic} onChange={s.setCinematic} label="Cinematic captures" />
+        </Row>
         <Row title="Coordinates" text="Letters and numbers on the board edge.">
           <Switch on={s.showCoordinates} onChange={s.setShowCoordinates} label="Coordinates" />
         </Row>

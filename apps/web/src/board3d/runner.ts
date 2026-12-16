@@ -9,10 +9,10 @@ import { Vector3, type Object3D } from 'three';
 import { applyChessMove, chessStatus, inCheck, STANDARD_RULES, type Board, type ChessMove, type ChessState, type Color } from '@rook-and-roll/engine';
 import { squareToWorld } from './coords';
 import { planMove, type AnimStep } from './plan';
-import { emptyQueue, enqueue, next, speedFor, type QueueState } from './queue';
+import { emptyQueue, enqueue, next, sceneSpeed, speedFor, type QueueState } from './queue';
 import type { Anim, Mood, PieceModel, PieceSet, Stage } from './sets/types';
 import type { SoundName } from '../game/sounds';
-import { parallel } from './sets/warriors/tween';
+import { parallel, sequence, tween } from './sets/warriors/tween';
 
 const world = (s: number) => {
   const { x, z } = squareToWorld(s);
@@ -75,13 +75,20 @@ export class SceneRunner {
   private readonly stage: Stage;
   /** Where the current scene is happening (for the cinematic camera), or null. */
   focus: Vector3 | null = null;
+  /** Cinematic captures: fights play in full and slower (the camera closes in on them). */
+  get cinematic(): boolean {
+    return !this.stage.quick;
+  }
+  set cinematic(on: boolean) {
+    this.stage.quick = !on;
+  }
 
   constructor(
     private readonly group: Object3D,
     private set: PieceSet,
     sound: (name: SoundName) => void = () => {},
   ) {
-    this.stage = { scene: group, sound: (n) => sound(n) };
+    this.stage = { scene: group, sound: (n) => sound(n), quick: true };
   }
 
   get busy(): boolean {
@@ -99,6 +106,7 @@ export class SceneRunner {
       return;
     }
     const plan = planMove(prev.board, move, state.board);
+    if (this.stage.quick) quicken(plan);
     // Kings react once the move has played: fear in check, yield at checkmate, calm again after.
     const before = moods(prev);
     const after = moods(state);
@@ -126,7 +134,9 @@ export class SceneRunner {
 
   /** Advance animations by `dt` seconds. Returns true while anything is still playing. */
   tick(dt: number, fast: boolean): boolean {
-    const scaled = dt * speedFor(this.queue, fast);
+    const phase = this.queue.playing?.[this.phase];
+    const capture = !!phase?.some((s) => s.kind === 'attack' || s.kind === 'die');
+    const scaled = dt * speedFor(this.queue, fast) * sceneSpeed(capture, this.cinematic);
     this.ambient(scaled);
     while (this.queue.playing) {
       const plan = this.queue.playing;
@@ -207,8 +217,10 @@ export class SceneRunner {
     const m = this.model(step.id);
     if (!m) return noop;
     switch (step.kind) {
-      case 'move':
-        return this.set.move(m, world(step.from), world(step.to), !!step.leap, this.stage);
+      case 'move': {
+        const go = () => this.set.move(m, world(step.from), world(step.to), !!step.leap, this.stage);
+        return step.delay ? sequence(() => tween(step.delay!, () => {}), go) : go();
+      }
       case 'attack':
         return this.set.attack(m, world(step.from), world(step.target), step.ranged, this.stage, this.model(step.victimId));
       case 'die':
@@ -272,3 +284,21 @@ export class SceneRunner {
     m.dispose?.();
   }
 }
+
+/**
+ * Quick captures: the winner steps onto the square while the loser is still going down, instead of
+ * waiting for the whole death to finish.
+ */
+export function quicken(plan: AnimStep[][]): void {
+  for (let i = 0; i + 1 < plan.length; i++) {
+    const [die] = plan[i];
+    const [move] = plan[i + 1];
+    if (plan[i].length === 1 && die.kind === 'die' && plan[i + 1].length === 1 && move.kind === 'move') {
+      plan[i] = [die, { ...move, delay: QUICK_STEP_IN }];
+      plan.splice(i + 1, 1);
+    }
+  }
+}
+
+/** Seconds into the death before the winner steps forward. */
+const QUICK_STEP_IN = 0.6;

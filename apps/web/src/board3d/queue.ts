@@ -31,3 +31,13 @@ export function speedFor(q: QueueState, fast: boolean): number {
   if (q.waiting.length > 0) return 3;
   return fast ? 2 : 1;
 }
+
+/**
+ * How fast a phase of a scene plays: captures run a little quicker than recorded unless the player
+ * turned Cinematic captures on, which plays them at their own pace with the camera close in.
+ * Plain moves always play at their own pace.
+ */
+export function sceneSpeed(capture: boolean, cinematic: boolean): number {
+  if (!capture) return 1;
+  return cinematic ? 1 : 1.4;
+}

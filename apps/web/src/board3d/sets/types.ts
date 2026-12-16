@@ -36,6 +36,8 @@ export interface Stage {
   scene: Object3D;
   /** Play a sound now (respects the player's sound setting). */
   sound(name: SoundName): void;
+  /** Quick captures (the default): deaths play their short version. Off with Cinematic captures. */
+  quick?: boolean;
 }
 
 export interface PieceSet {

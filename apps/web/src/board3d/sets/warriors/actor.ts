@@ -36,7 +36,7 @@ export interface Template {
 export const FILES: Record<Kind, string> = { p: 'soldier', n: 'knight', b: 'archer', r: 'cannon', q: 'queen', k: 'king' };
 
 /** Model units to board squares. */
-const SCALE: Record<Kind, number> = { p: 0.48, n: 0.4, b: 0.48, r: 0.95, q: 0.5, k: 0.52 };
+const SCALE: Record<Kind, number> = { p: 0.55, n: 0.45, b: 0.55, r: 1.05, q: 0.57, k: 0.6 };
 
 /**
  * Side colours, by material name. Materials not listed keep their own look; textured outfit
@@ -44,15 +44,15 @@ const SCALE: Record<Kind, number> = { p: 0.48, n: 0.4, b: 0.48, r: 0.95, q: 0.5,
  */
 const SIDE: Record<Color, Record<string, number>> = {
   w: {
-    accent: 0xd8a93a, tabard: 0xeee6d2, royal: 0x2c4fa6, steel: 0xb2b7bf, darksteel: 0x70747c, bronze: 0xc89448,
+    accent: 0xd8a93a, tabard: 0xeee6d2, royal: 0xc9962e, steel: 0xb2b7bf, darksteel: 0x70747c, bronze: 0xc89448,
     horse_coat: 0xe9e4da, horse_mane: 0xbdb3a2, gem: 0x2a6fd6,
   },
   b: {
-    accent: 0xb3261e, tabard: 0x2a2a2e, royal: 0x701018, steel: 0x34373e, darksteel: 0x1d1e22, bronze: 0x3e4149,
-    horse_coat: 0x231d1a, horse_mane: 0x0d0b0a, gem: 0xd01818, wood: 0x3a2414,
+    accent: 0xc0302a, tabard: 0x8a1c22, royal: 0x8e1a22, steel: 0x5d616b, darksteel: 0x34363c, bronze: 0x5a5d66,
+    horse_coat: 0x3b2c24, horse_mane: 0x15110e, gem: 0xd01818, wood: 0x4a2e1a,
   },
 };
-const OUTFIT_TINT: Record<Color, number> = { w: 0xffffff, b: 0x6d6872 };
+const OUTFIT_TINT: Record<Color, number> = { w: 0xffffff, b: 0x8f8790 };
 const HAIR_TINT: Record<Color, number> = { w: 0x8a6a48, b: 0x2c2018 };
 
 /** One shared material per side and name, so 16 pieces of an army don't make 16 copies. */

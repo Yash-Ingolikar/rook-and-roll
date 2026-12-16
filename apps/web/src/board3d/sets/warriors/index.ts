@@ -7,7 +7,7 @@
  * victim dies in its own way. No blood: soldiers fall, the queen turns to dust, the cannon
  * shatters, the archer's bow snaps and he surrenders, the knight is thrown and his horse bolts.
  */
-import { Group, Mesh, Vector3, type Object3D } from 'three';
+import { Group, Mesh, Quaternion, Vector3, type AnimationClip, type Object3D } from 'three';
 
 import type { Color, Kind } from '@rook-and-roll/engine';
 import type { Anim, Mood, PieceModel, PieceSet, Stage } from '../types';
@@ -28,19 +28,27 @@ async function loadAll(): Promise<void> {
   const loader = new GLTFLoader();
   loader.setMeshoptDecoder(MeshoptDecoder);
   const base = `${import.meta.env.BASE_URL ?? '/'}sets/warriors/`;
-  const names = [...new Set([...Object.values(FILES), 'horse'])];
+  const names = MODEL_FILES;
   await Promise.all(
-    names.map(async (n) => {
-      const g = await loader.loadAsync(`${base}${n}.glb`);
-      // Loose props that the scenes copy (the archer's spare arrow) are not part of the body.
-      const arrow = g.scene.getObjectByName('arrow_prop');
-      if (arrow) {
-        arrow.parent?.remove(arrow);
-        templates.arrow = { scene: wrap(arrow), clips: [] };
-      }
-      templates[n] = { scene: g.scene, clips: g.animations };
-    }),
+    names.map(async (n) => installModel(n, await loader.loadAsync(`${base}${n}.glb`))),
   );
+}
+
+/** The model files the set needs, without extension: one per piece kind plus the knight's horse. */
+export const MODEL_FILES: string[] = [...new Set([...Object.values(FILES), 'horse'])];
+
+/**
+ * Takes one loaded model file into the set. The browser does this from `load()`; tests and tools
+ * that read the files another way call it themselves.
+ */
+export function installModel(name: string, gltf: { scene: Group; animations: AnimationClip[] }): void {
+  // Loose props that the scenes copy (the archer's spare arrow) are not part of the body.
+  const arrow = gltf.scene.getObjectByName('arrow_prop');
+  if (arrow) {
+    arrow.parent?.remove(arrow);
+    templates.arrow = { scene: wrap(arrow), clips: [] };
+  }
+  templates[name] = { scene: gltf.scene, clips: gltf.animations };
 }
 const wrap = (o: Object3D) => {
   const g = new Group();
@@ -141,7 +149,7 @@ const settle = (a: Actor) =>
   });
 
 /** Stop this far (in squares) from a melee target. */
-const REACH: Partial<Record<Kind, number>> = { p: 0.62, k: 0.85, n: 0.95, q: 1.7 };
+const REACH: Partial<Record<Kind, number>> = { p: 0.7, k: 0.95, n: 1.05, q: 1.7 };
 
 function approach(a: Actor, target: Vector3, reach: number, run: boolean): Anim {
   let stop = new Vector3();
@@ -314,11 +322,11 @@ function cannonShot(a: Actor, target: Vector3, stage: Stage): Anim {
 }
 
 /** Sink into the board in a puff of dust, then vanish. */
-function sinkAway(a: Actor, stage: Stage, after = 0.4): Anim {
+function sinkAway(a: Actor, stage: Stage, after = 0.4, seconds = 0.7): Anim {
   return sequence(
     () => wait(after),
     () => instant(() => fx.puff(stage.scene, 'dust', a.root.position.clone().setY(0.1), { n: 12, speed: 0.8, size: 0.4, life: 1.1, up: 0.3 })),
-    () => fade(a, 0.7, true),
+    () => fade(a, seconds, true),
   );
 }
 
@@ -348,13 +356,19 @@ function die(piece: PieceModel, stage: Stage): Anim {
   const a = actor(piece);
   switch (a.kind) {
     case 'p':
-      // Dies with pride: a last salute, then falls.
-      return sequence(
-        () => strike(a, 'hit', { at: 0.6 }),
-        () => strike(a, 'salute', { at: 0.35, speed: 1.4 }),
-        () => strike(a, 'death', { at: 1 }),
-        () => sinkAway(a, stage),
-      );
+      // Dies with pride: a last salute (in cinematic captures), then falls.
+      return stage.quick
+        ? sequence(
+            () => strike(a, 'hit', { at: 0.45 }),
+            () => strike(a, 'death', { at: 0.8 }),
+            () => sinkAway(a, stage, 0.05, 0.5),
+          )
+        : sequence(
+            () => strike(a, 'hit', { at: 0.6 }),
+            () => strike(a, 'salute', { at: 0.35, speed: 1.4 }),
+            () => strike(a, 'death', { at: 1 }),
+            () => sinkAway(a, stage),
+          );
     case 'b':
       return archerSurrender(a, stage);
     case 'q':
@@ -387,9 +401,9 @@ function archerSurrender(a: Actor, stage: Stage): Anim {
         if (a.parts.bow_top) a.parts.bow_top.userData.broken = true;
         fx.debris(stage.scene, loose, a.root.position.clone().setY(0.6), { power: 0.45, linger: 2.2 });
       }),
-    () => strike(a, 'surrender', { at: 0.8 }),
-    () => wait(0.5),
-    () => fade(a, 0.8, false),
+    () => strike(a, 'surrender', { at: stage.quick ? 0.55 : 0.8 }),
+    () => wait(stage.quick ? 0 : 0.5),
+    () => fade(a, stage.quick ? 0.45 : 0.8, false),
   );
 }
 
@@ -401,13 +415,13 @@ function queenDust(a: Actor, stage: Stage): Anim {
         stage.sound('scream');
         a.rig?.play('death', { speed: 1.1, fade: 0.1 });
       }),
-    () => wait(0.9),
+    () => wait(stage.quick ? 0.55 : 0.9),
     () =>
       instant(() => {
         const at = a.root.position.clone().setY(0.45);
         fx.puff(stage.scene, 'dust', at, { n: 40, speed: 0.5, size: 0.22, life: 1.8, up: 0.7, grow: 1.5, spread: 0.45 });
       }),
-    () => fade(a, 0.7, true),
+    () => fade(a, stage.quick ? 0.45 : 0.7, true),
   );
 }
 
@@ -440,7 +454,7 @@ function knightThrown(a: Actor, stage: Stage): Anim {
       parallel(
         sequence(
           () => instant(() => a.rig?.play('death', { fade: 0.1, from: 0.4 })),
-          () => wait(1.6),
+          () => wait(stage.quick ? 0.6 : 1.6),
           () => instant(() => fx.puff(stage.scene, 'dust', rider ? rider.position.clone().setY(0.1) : a.root.position, { n: 10, size: 0.35, life: 1 })),
           () =>
             tween(0.6, (t) => {
@@ -458,7 +472,7 @@ function knightThrown(a: Actor, stage: Stage): Anim {
             const to = from.clone().add(away.multiplyScalar(5.5));
             face(a.root, from, to);
             a.horse?.play('run', { loop: true, speed: 1.3 });
-            return tween(1.5, (t) => a.root.position.lerpVectors(from, to, t));
+            return tween(stage.quick ? 1.1 : 1.5, (t) => a.root.position.lerpVectors(from, to, t));
           },
           () => fade(a, 0.4, false),
         ),
@@ -532,6 +546,7 @@ function react(piece: PieceModel, mood: Mood, stage: Stage): Anim {
       instant(() => {
         stage.sound('crown');
         a.root.updateMatrixWorld(true);
+        remember(a);
         const sword = a.parts.greatsword;
         if (sword) {
           stage.scene.attach(sword);
@@ -541,8 +556,11 @@ function react(piece: PieceModel, mood: Mood, stage: Stage): Anim {
         if (crown) {
           stage.scene.attach(crown);
           const from = crown.position.clone();
-          const dir = new Vector3(Math.sin(a.root.rotation.y), 0, Math.cos(a.root.rotation.y));
-          const to = flat(from).addScaledVector(dir, 0.9).setY(0.06);
+          // It rolls off to his side and stays on his own square, where both players can see it.
+          const ry = a.root.rotation.y;
+          const forward = new Vector3(Math.sin(ry), 0, Math.cos(ry));
+          const side = new Vector3(Math.cos(ry), 0, -Math.sin(ry));
+          const to = flat(a.root.position).addScaledVector(side, -0.36).addScaledVector(forward, 0.22).setY(0.06);
           let age = 0;
           fx.add(stage.scene, crown, (dt) => {
             age += dt;
@@ -559,16 +577,42 @@ function react(piece: PieceModel, mood: Mood, stage: Stage): Anim {
   );
 }
 
+/** Where the King's sword and crown sit on him, kept when he lets go of them so a new game can give them back. */
+const regalia = new WeakMap<Actor, { part: Object3D; parent: Object3D; position: Vector3; quaternion: Quaternion; scale: Vector3 }[]>();
+
+function remember(a: Actor): void {
+  if (regalia.has(a)) return;
+  const kept = [a.parts.greatsword, a.parts.crown].flatMap((part) =>
+    part?.parent ? [{ part, parent: part.parent, position: part.position.clone(), quaternion: part.quaternion.clone(), scale: part.scale.clone() }] : [],
+  );
+  regalia.set(a, kept);
+}
+
+/** Puts the sword back in the King's hand and the crown back on his head. */
+function giveBack(a: Actor): void {
+  for (const r of regalia.get(a) ?? []) {
+    r.part.removeFromParent();
+    r.parent.add(r.part);
+    r.part.position.copy(r.position);
+    r.part.quaternion.copy(r.quaternion);
+    r.part.scale.copy(r.scale);
+    r.part.visible = true;
+    delete r.part.userData.fx;
+  }
+  regalia.delete(a);
+}
+
 /** Mood without animation, for when the scene jumps (undo, reconnect, a game opened mid-way). */
 function pose(piece: PieceModel, mood: Mood): void {
   const a = actor(piece);
   if (a.kind !== 'k') return;
   a.mood = mood;
+  giveBack(a);
+  for (const part of [a.parts.greatsword, a.parts.crown]) if (part) part.visible = mood !== 'yield';
   if (mood === 'fear') a.rig?.play('fear', { loop: true, fade: 0 });
   else if (mood === 'yield') {
     a.rig?.play('yield', { fade: 0 });
     a.rig?.toEnd();
-    if (a.parts.crown) a.parts.crown.visible = false;
   } else a.rig?.play('idle', { loop: true, fade: 0 });
 }
 

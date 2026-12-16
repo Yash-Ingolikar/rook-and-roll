@@ -78,6 +78,9 @@ interface Settings {
   quality3d: Quality3d;
   /** 3D Chess on one screen: turn the camera to the player to move after each move. */
   turnCamera: boolean;
+  /** 3D Chess: captures play slower with the camera close in on the fight. Off = quick captures. */
+  cinematic: boolean;
+  setCinematic(on: boolean): void;
   setQuality3d(q: Quality3d): void;
   setTurnCamera(on: boolean): void;
   setBoardTheme(id: string): void;
@@ -111,6 +114,8 @@ export const useSettings = create<Settings>()(
       setAnimations: (animations) => set({ animations }),
       quality3d: 'auto',
       turnCamera: true,
+      cinematic: false,
+      setCinematic: (cinematic) => set({ cinematic }),
       setQuality3d: (quality3d) => set({ quality3d }),
       setTurnCamera: (turnCamera) => set({ turnCamera }),
       lastPlace: 'local',

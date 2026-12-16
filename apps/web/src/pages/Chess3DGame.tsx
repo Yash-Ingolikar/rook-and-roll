@@ -31,10 +31,11 @@ export function Chess3DGame({ game }: { game: GameController<Chess3D.Chess3DStat
   const [webglFailed, setWebglFailed] = useState(false);
   const [resetKey, setResetKey] = useState(0);
   const turnCamera = useSettings((s) => s.turnCamera);
+  const animations = useSettings((s) => s.animations);
 
   useGameSounds(game.history, status, (before, after, move) => {
     const s = chess3d.status(after);
-    return chess3dMoveSounds(before.board, after.board, move, s.kind === 'playing' && !!s.check);
+    return chess3dMoveSounds(before.board, after.board, move, s.kind === 'playing' && !!s.check, animations && !flat && !webglFailed);
   });
 
   const inCheck = status.kind === 'playing' && !!status.check;

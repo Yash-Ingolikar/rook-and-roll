@@ -1,22 +1,25 @@
 /**
- * The 3D board: a wooden table, the board, highlights matching the 2D board, the pieces of a
- * piece set, and a camera you can turn. It takes the same props as the 2D `Board` (plus a few of
- * its own), so a page can show either. Loaded lazily: three.js is only downloaded here.
+ * The 3D board: a medieval battlefield (stone board, castle walls, torches, dusk sky), highlights
+ * matching the 2D board, the pieces of a piece set, and a camera you can turn. It takes the same
+ * props as the 2D `Board` (plus a few of its own), so a page can show either. Loaded lazily:
+ * three.js and the piece models are only downloaded here.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
-import { CanvasTexture, Group, Plane, Raycaster, RepeatWrapping, SRGBColorSpace, Vector2, Vector3 } from 'three';
+import { CanvasTexture, Color as ThreeColor, Fog, Group, Plane, Raycaster, SRGBColorSpace, Vector2, Vector3 } from 'three';
 import type { Color } from '@rook-and-roll/engine';
 import type { BoardProps } from '../components/Board';
 import { FailSafe } from '../components/FailSafe';
 import { useSceneGate } from '../game/sceneGate';
-import { useBoardTheme, useSettings } from '../settings';
+import { playSounds } from '../game/sounds';
+import { useSettings, type BoardTheme } from '../settings';
+import { buildBattlefield } from './battlefield';
 import { CameraRig, startPosition } from './CameraRig';
 import { isTap, worldToSquare } from './coords';
 import { Highlights } from './Highlights';
-import { resolveQuality, thisDevice } from './quality';
+import { resolveQuality, thisDevice, type Quality } from './quality';
 import { SceneRunner } from './runner';
-import { DEFAULT_SET, PIECE_SETS } from './sets';
+import { DEFAULT_SET, PIECE_SETS, type PieceSet } from './sets';
 
 export interface Board3DProps extends BoardProps {
   /** Piece set id; defaults to Warriors. */
@@ -27,37 +30,70 @@ export interface Board3DProps extends BoardProps {
   fast: boolean;
   /** Changes when the player presses Reset view. */
   resetKey: number;
-  /** WebGL failed: the page shows the 2D board instead. */
+  /** WebGL failed (or the pieces couldn't load): the page shows the 2D board instead. */
   onWebGLError(): void;
 }
+
+/** Square markings that read on sandstone and slate in torchlight (the 2D themes are made for flat squares). */
+const WAR_THEME: BoardTheme = {
+  id: 'war',
+  name: 'Battlefield',
+  light: '#cbb58e',
+  dark: '#4b4c50',
+  lastMove: 'rgba(255, 196, 64, 0.45)',
+  selected: 'rgba(255, 214, 102, 0.7)',
+  outline: '#ffd666',
+  hint: 'rgba(255, 244, 214, 0.42)',
+  frame: '#6b6259',
+};
+
+const SIDE_COLOURS = { white: 0xd8a93a, black: 0xb3261e };
 
 export default function Board3D(props: Board3DProps) {
   const quality3d = useSettings((s) => s.quality3d);
   const quality = useMemo(() => resolveQuality(quality3d, thisDevice()), [quality3d]);
   const [initialSide] = useState(props.orientation);
   const [supported] = useState(webglAvailable);
+  const pieceSet = PIECE_SETS[props.pieceSet ?? DEFAULT_SET] ?? PIECE_SETS[DEFAULT_SET];
+  const [loaded, setLoaded] = useState<PieceSet | null>(pieceSet.load ? null : pieceSet);
   const { onWebGLError } = props;
   useEffect(() => {
     if (!supported) onWebGLError();
   }, [supported, onWebGLError]);
+  // The models are fetched once; a failed download falls back to the flat board.
+  useEffect(() => {
+    if (!supported || !pieceSet.load) return setLoaded(pieceSet);
+    let live = true;
+    pieceSet.load().then(
+      () => live && setLoaded(pieceSet),
+      () => live && onWebGLError(),
+    );
+    return () => {
+      live = false;
+    };
+  }, [supported, pieceSet, onWebGLError]);
   if (!supported) return null;
 
   return (
-    <div className="aspect-[5/4] w-full touch-none select-none overflow-hidden rounded-md bg-[#3b2a1d] shadow-lg" role="grid" aria-label="3D chess board">
-      <FailSafe onError={props.onWebGLError}>
-      <Canvas
-        key={quality.level}
-        frameloop="demand"
-        dpr={[1, quality.dpr]}
-        shadows={quality.shadows}
-        camera={{ fov: 38, position: startPosition(initialSide), near: 0.5, far: 80 }}
-        onCreated={({ gl }) => {
-          gl.domElement.addEventListener('webglcontextlost', () => props.onWebGLError(), { once: true });
-        }}
-      >
-        <Scene {...props} shadows={quality.shadows} />
-      </Canvas>
-      </FailSafe>
+    <div className="relative aspect-[5/4] w-full touch-none select-none overflow-hidden rounded-md bg-[#2a2420] shadow-lg" role="grid" aria-label="3D chess board">
+      {loaded ? (
+        <FailSafe onError={props.onWebGLError}>
+        <Canvas
+          key={quality.level}
+          frameloop="demand"
+          dpr={[1, quality.dpr]}
+          shadows={quality.shadows}
+          camera={{ fov: 38, position: startPosition(initialSide), near: 0.3, far: 90 }}
+          onCreated={({ gl }) => {
+            gl.domElement.addEventListener('webglcontextlost', () => props.onWebGLError(), { once: true });
+          }}
+        >
+          <Scene {...props} set={loaded} quality={quality} />
+        </Canvas>
+        </FailSafe>
+      ) : (
+        <div className="absolute inset-0 flex items-center justify-center text-sm font-semibold text-stone-200">Calling the armies to the field…</div>
+      )}
     </div>
   );
 }
@@ -72,21 +108,35 @@ function webglAvailable(): boolean {
   }
 }
 
-function Scene(props: Board3DProps & { shadows: boolean }) {
-  const { state, move, orientation, autoTurn, fast, resetKey, onSquareClick, shadows } = props;
-  const theme = useBoardTheme();
+/** Idle frames (breathing warriors, torch flicker) on High quality: about 30 a second. */
+const IDLE_FRAME = 1 / 30;
+
+function Scene(props: Board3DProps & { set: PieceSet; quality: Quality }) {
+  const { state, move, orientation, autoTurn, fast, resetKey, onSquareClick, set: pieceSet, quality } = props;
   const animations = useSettings((s) => s.animations);
-  const { invalidate } = useThree();
+  const cinematic = useSettings((s) => s.cinematic);
+  const { invalidate, scene } = useThree();
   const pieces = useMemo(() => new Group(), []);
-  const pieceSet = PIECE_SETS[props.pieceSet ?? DEFAULT_SET] ?? PIECE_SETS[DEFAULT_SET];
   // One runner for the board's life; a new piece set rebuilds its models in place.
-  const [runner] = useState(() => new SceneRunner(pieces, pieceSet));
+  const [runner] = useState(() => new SceneRunner(pieces, pieceSet, (n) => playSounds([n])));
   useEffect(() => {
     runner.useSet(pieceSet);
     invalidate();
   }, [runner, pieceSet, invalidate]);
+  runner.cinematic = cinematic;
   const setBusy = useSceneGate((s) => s.setBusy);
   const busy = useSceneGate((s) => s.busy);
+
+  // The battlefield: built once per quality level, torch lights only on High.
+  const field = useMemo(() => buildBattlefield({ sides: SIDE_COLOURS, light: quality.level === 'high' }), [quality.level]);
+  useEffect(() => {
+    scene.background = field.sky;
+    scene.fog = new Fog(new ThreeColor('#4a3c3a'), 22, 60);
+    return () => {
+      scene.background = null;
+      scene.fog = null;
+    };
+  }, [scene, field]);
 
   // Feed every new state to the runner; it animates or jumps as needed.
   useEffect(() => {
@@ -97,13 +147,30 @@ function Scene(props: Board3DProps & { shadows: boolean }) {
 
   useEffect(() => () => setBusy(false), [setBusy]);
 
-  useFrame((_, dt) => {
-    if (!runner.busy) return;
+  // Cinematic captures: the camera follows the runner's focus while a fight plays.
+  const focus = useRef<Vector3 | null>(null);
+  const clock = useRef(0);
+  const idle = useRef(0);
+  useFrame((_, delta) => {
     // Cap the step so a tab coming back from the background doesn't skip a whole capture.
-    const still = runner.tick(Math.min(dt, 0.05), fast);
-    if (!still) setBusy(false);
-    invalidate();
+    const dt = Math.min(delta, 0.05);
+    clock.current += dt;
+    field.update(clock.current);
+    focus.current = cinematic && runner.busy ? runner.focus : null;
+    if (runner.busy) {
+      if (!runner.tick(dt, fast)) setBusy(false);
+      invalidate();
+      return;
+    }
+    runner.ambient(dt);
+    if (runner.settling) return void invalidate();
+    // Nothing playing: on High keep the warriors breathing at a gentle frame rate; on Low, rest.
+    if (quality.level === 'high') {
+      clearTimeout(idle.current);
+      idle.current = window.setTimeout(invalidate, IDLE_FRAME * 1000);
+    }
   });
+  useEffect(() => () => clearTimeout(idle.current), []);
 
   // Which side the camera looks from: the Flip button, or (two players on one screen) whoever moves next.
   const [side, setSide] = useState<Color>(orientation);
@@ -119,33 +186,24 @@ function Scene(props: Board3DProps & { shadows: boolean }) {
 
   return (
     <>
-      <hemisphereLight args={['#fff7e8', '#6b4a2f', 1.1]} />
+      <hemisphereLight args={['#ffe3c4', '#3a2c22', 0.9]} />
       <directionalLight
-        position={[4, 10, 6]}
-        intensity={1.8}
-        castShadow={shadows}
+        position={[-6, 9, 5]}
+        intensity={2.1}
+        color="#ffd9a8"
+        castShadow={quality.shadows}
         shadow-mapSize={[1024, 1024]}
         shadow-camera-left={-6}
         shadow-camera-right={6}
         shadow-camera-top={6}
         shadow-camera-bottom={-6}
+        shadow-bias={-0.0005}
       />
-      <Table />
-      <BoardFrame frame={theme.frame} light={theme.light} />
-      {Array.from({ length: 64 }, (_, s) => {
-        const file = s % 8;
-        const rank = Math.floor(s / 8);
-        const light = (file + rank) % 2 === 1;
-        return (
-          <mesh key={s} position={[file - 3.5, 0, 3.5 - rank]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
-            <planeGeometry args={[1, 1]} />
-            <meshStandardMaterial color={light ? theme.light : theme.dark} roughness={0.9} />
-          </mesh>
-        );
-      })}
-      <Highlights {...props} theme={theme} />
+      <primitive object={field.root} />
+      <Coordinates />
+      <Highlights {...props} theme={WAR_THEME} />
       <primitive object={pieces} />
-      <CameraRig side={side} resetKey={resetKey} onUserMove={() => (dragged.current = true)} />
+      <CameraRig side={side} resetKey={resetKey} onUserMove={() => (dragged.current = true)} focus={focus} />
     </>
   );
 }
@@ -189,85 +247,49 @@ function usePicking(pieces: Group, runner: SceneRunner, board: BoardProps['state
   }, [gl, camera, pieces, runner]);
 }
 
-/** A wooden table top with painted grain, made on a canvas (no image files). */
-function Table() {
-  const texture = useMemo(() => {
-    const c = document.createElement('canvas');
-    c.width = 256;
-    c.height = 256;
-    const g = c.getContext('2d')!;
-    g.fillStyle = '#7a5436';
-    g.fillRect(0, 0, 256, 256);
-    for (let i = 0; i < 70; i++) {
-      g.strokeStyle = `rgba(${40 + (i % 3) * 20}, ${25 + (i % 4) * 8}, 12, ${0.15 + (i % 5) * 0.05})`;
-      g.lineWidth = 1 + (i % 3);
-      g.beginPath();
-      const y = (i * 37) % 256;
-      g.moveTo(0, y);
-      for (let x = 0; x <= 256; x += 32) g.lineTo(x, y + Math.sin(x / 40 + i) * 4);
-      g.stroke();
-    }
-    const t = new CanvasTexture(c);
-    t.wrapS = t.wrapT = RepeatWrapping;
-    t.repeat.set(4, 4);
-    t.colorSpace = SRGBColorSpace;
-    return t;
-  }, []);
-  return (
-    <mesh position={[0, -0.32, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
-      <planeGeometry args={[40, 40]} />
-      <meshStandardMaterial map={texture} roughness={0.95} />
-    </mesh>
-  );
-}
-
-/** The board's frame, with files and ranks painted on its rim. */
-function BoardFrame({ frame, light }: { frame: string; light: string }) {
-  const showCoordinates = useSettings((s) => s.showCoordinates);
+/** Files and ranks carved into the stone rim round the board (a see-through layer just above it). */
+function Coordinates() {
+  const show = useSettings((s) => s.showCoordinates);
   const texture = useMemo(() => {
     const size = 1024;
-    const unit = size / 9; // the frame is 9 squares wide: the board plus half a square each side
+    const span = 9.4; // the rim's outer width in squares
+    const px = size / span;
     const c = document.createElement('canvas');
     c.width = c.height = size;
     const g = c.getContext('2d')!;
-    g.fillStyle = frame;
-    g.fillRect(0, 0, size, size);
-    if (showCoordinates) {
-      g.fillStyle = light;
-      g.font = `bold ${Math.round(unit * 0.3)}px system-ui, sans-serif`;
-      g.textAlign = 'center';
-      g.textBaseline = 'middle';
-      // Each label faces outwards from its edge, so it reads the right way up from that side.
-      const label = (text: string, x: number, y: number, angle: number) => {
-        g.save();
-        g.translate(x, y);
-        g.rotate(angle);
-        g.fillText(text, 0, 0);
-        g.restore();
-      };
-      for (let i = 0; i < 8; i++) {
-        const along = unit * (i + 1);
-        label('abcdefgh'[i], along, size - unit / 4, 0); // White's edge (+z is the bottom of the texture)
-        label('abcdefgh'[i], along, unit / 4, Math.PI); // Black's edge
-        label(String(8 - i), unit / 4, along, Math.PI / 2); // a-file edge
-        label(String(8 - i), size - unit / 4, along, -Math.PI / 2); // h-file edge
-      }
+    g.font = `bold ${Math.round(px * 0.34)}px Georgia, serif`;
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillStyle = '#f1e2bf';
+    g.shadowColor = 'rgba(0, 0, 0, 0.8)';
+    g.shadowBlur = 6;
+    // Board square i runs from i to i+1 squares from the board's edge, 0.7 inside the rim.
+    const at = (i: number) => (span / 2 - 4 + i + 0.5) * px;
+    const edge = (span / 2 - 4.4) * px; // the middle of the rim
+    // Each label faces outwards from its edge, so it reads the right way up from that side.
+    const label = (text: string, x: number, y: number, angle: number) => {
+      g.save();
+      g.translate(x, y);
+      g.rotate(angle);
+      g.fillText(text, 0, 0);
+      g.restore();
+    };
+    for (let i = 0; i < 8; i++) {
+      label('abcdefgh'[i], at(i), size - edge, 0); // White's edge (+z is the bottom of the texture)
+      label('abcdefgh'[i], at(i), edge, Math.PI); // Black's edge
+      label(String(8 - i), edge, at(i), Math.PI / 2); // a-file edge
+      label(String(8 - i), size - edge, at(i), -Math.PI / 2); // h-file edge
     }
     const t = new CanvasTexture(c);
     t.colorSpace = SRGBColorSpace;
     return t;
-  }, [frame, light, showCoordinates]);
+  }, []);
   useEffect(() => () => texture.dispose(), [texture]);
+  if (!show) return null;
   return (
-    <group>
-      <mesh position={[0, -0.001, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
-        <planeGeometry args={[9, 9]} />
-        <meshStandardMaterial map={texture} roughness={0.8} />
-      </mesh>
-      <mesh position={[0, -0.16, 0]} castShadow receiveShadow>
-        <boxGeometry args={[9, 0.31, 9]} />
-        <meshStandardMaterial color={frame} roughness={0.8} />
-      </mesh>
-    </group>
+    <mesh position={[0, 0.152, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+      <planeGeometry args={[9.4, 9.4]} />
+      <meshBasicMaterial map={texture} transparent depthWrite={false} toneMapped={false} />
+    </mesh>
   );
 }

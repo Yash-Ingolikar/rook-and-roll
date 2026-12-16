@@ -2,7 +2,7 @@
  * The camera: starts behind one army at a 3/4 angle, can be dragged round (within limits, never
  * under the board) and zoomed, and glides to another side or back to the start when asked.
  */
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, type MutableRefObject } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { Spherical, Vector3 } from 'three';
@@ -22,7 +22,22 @@ export function startPosition(side: Color): [number, number, number] {
   return [v.x, v.y, v.z];
 }
 
-export function CameraRig({ side, resetKey, onUserMove }: { side: Color; resetKey: number; onUserMove(): void }) {
+/** How close the cinematic camera comes to a fight, in squares. */
+const CLOSE_DISTANCE = 6.5;
+const ORIGIN = new Vector3();
+
+export function CameraRig({
+  side,
+  resetKey,
+  onUserMove,
+  focus,
+}: {
+  side: Color;
+  resetKey: number;
+  onUserMove(): void;
+  /** Cinematic captures: where the current fight is, or null to look at the whole board. */
+  focus?: MutableRefObject<Vector3 | null>;
+}) {
   const { camera, gl, invalidate } = useThree();
   const userMove = useRef(onUserMove);
   userMove.current = onUserMove;
@@ -36,7 +51,7 @@ export function CameraRig({ side, resetKey, onUserMove }: { side: Color; resetKe
     c.enableDamping = false;
     c.minPolarAngle = MIN_POLAR;
     c.maxPolarAngle = MAX_POLAR;
-    c.minDistance = 7;
+    c.minDistance = 5;
     c.maxDistance = 20;
     return c;
   }, [camera, gl]);
@@ -75,27 +90,56 @@ export function CameraRig({ side, resetKey, onUserMove }: { side: Color; resetKe
       return;
     }
     goal.current = { azimuth: sideAzimuth(side), polar: START_POLAR, distance: START_DISTANCE };
+    controls.target.copy(ORIGIN);
+    before.current = null;
     invalidate();
     // Only a press of Reset view: the side is read, not watched.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [resetKey]);
 
+  /** Distance the player had before a close-up, to go back to afterwards. */
+  const before = useRef<number | null>(null);
+
   useFrame((_, dt) => {
-    const g = goal.current;
-    if (!g) return;
-    const s = new Spherical().setFromVector3(camera.position);
     const k = Math.min(1, dt * 5);
-    const dAz = Math.atan2(Math.sin(g.azimuth - s.theta), Math.cos(g.azimuth - s.theta));
-    s.theta += dAz * k;
-    if (g.polar !== undefined) s.phi += (g.polar - s.phi) * k;
-    if (g.distance !== undefined) s.radius += (g.distance - s.radius) * k;
-    camera.position.setFromSpherical(s);
-    camera.lookAt(0, 0, 0);
+    const target = controls.target;
+    const offset = new Vector3().subVectors(camera.position, target);
+    const s = new Spherical().setFromVector3(offset);
+    let moved = false;
+
+    // Cinematic captures: slide the view onto the fight and come in close, then back out.
+    const f = focus?.current ?? null;
+    if (f || before.current !== null) {
+      const aim = f ? new Vector3(f.x, 0.5, f.z) : ORIGIN;
+      if (f && before.current === null) before.current = s.radius;
+      const radius = f ? Math.min(CLOSE_DISTANCE, before.current!) : before.current!;
+      const c = Math.min(1, dt * 2.5);
+      target.lerp(aim, c);
+      s.radius += (radius - s.radius) * c;
+      if (!f && target.distanceTo(ORIGIN) < 0.01 && Math.abs(s.radius - radius) < 0.02) {
+        target.copy(ORIGIN);
+        s.radius = radius;
+        before.current = null;
+      }
+      moved = true;
+    }
+
+    const g = goal.current;
+    if (g) {
+      const dAz = Math.atan2(Math.sin(g.azimuth - s.theta), Math.cos(g.azimuth - s.theta));
+      s.theta += dAz * k;
+      if (g.polar !== undefined) s.phi += (g.polar - s.phi) * k;
+      if (g.distance !== undefined) s.radius += (g.distance - s.radius) * k;
+      const close = Math.abs(dAz) < 0.002 && (g.polar === undefined || Math.abs(g.polar - s.phi) < 0.002) && (g.distance === undefined || Math.abs(g.distance - s.radius) < 0.01);
+      if (close) goal.current = null;
+      moved = true;
+    }
+    if (!moved) return;
+    camera.position.copy(target).add(offset.setFromSpherical(s));
+    camera.lookAt(target);
     gliding.current = true;
     controls.update();
     gliding.current = false;
-    const close = Math.abs(dAz) < 0.002 && (g.polar === undefined || Math.abs(g.polar - s.phi) < 0.002) && (g.distance === undefined || Math.abs(g.distance - s.radius) < 0.01);
-    if (close) goal.current = null;
     invalidate();
   });
 

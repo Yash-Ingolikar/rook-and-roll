@@ -37,6 +37,11 @@ describe('planning animations', () => {
     expect(step(s, 'a1', 'd1').plan[0][0]).toMatchObject({ kind: 'attack', ranged: true });
   });
 
+  it('lets the Queen throw her potion from range', () => {
+    const t = fromFen('4k3/8/8/4p3/8/8/1Q6/4K3 w - - 0 1');
+    expect(step(t, 'b2', 'e5').plan[0][0]).toMatchObject({ kind: 'attack', ranged: true });
+  });
+
   it('moves King and Rook together when castling', () => {
     const s = fromFen('4k3/8/8/8/8/8/8/4K2R w K - 0 1');
     const { plan } = step(s, 'e1', 'g1');

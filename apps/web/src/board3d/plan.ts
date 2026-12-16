@@ -9,7 +9,7 @@ import { fileOf, rankOf, sqAt, type Board, type ChessMove, type Kind, type Squar
 import type { Mood } from './sets/types';
 
 export type AnimStep =
-  | { kind: 'move'; id: string; from: Square; to: Square; leap?: boolean }
+  | { kind: 'move'; id: string; from: Square; to: Square; leap?: boolean; delay?: number }
   | { kind: 'attack'; id: string; from: Square; target: Square; victimId: string; ranged: boolean }
   | { kind: 'die'; id: string }
   | { kind: 'promote'; id: string; into: Kind }

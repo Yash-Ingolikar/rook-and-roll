@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { emptyQueue, enqueue, next, snap, speedFor, type AnimPlan } from '../src/board3d/queue';
+import { emptyQueue, enqueue, next, sceneSpeed, snap, speedFor, type AnimPlan } from '../src/board3d/queue';
 
 const plan = (id: string): AnimPlan => [[{ kind: 'die', id }]];
 
@@ -29,5 +29,16 @@ describe('animation queue', () => {
 
   it('snaps to an empty queue', () => {
     expect(snap()).toEqual({ playing: null, waiting: [] });
+  });
+});
+
+describe('sceneSpeed', () => {
+  it('plays captures quickly by default and slower with Cinematic captures on', () => {
+    expect(sceneSpeed(true, false)).toBeGreaterThan(1);
+    expect(sceneSpeed(true, true)).toBeLessThan(sceneSpeed(true, false));
+  });
+  it('never changes the speed of plain moves', () => {
+    expect(sceneSpeed(false, false)).toBe(1);
+    expect(sceneSpeed(false, true)).toBe(1);
   });
 });
