@@ -65,7 +65,7 @@ def character(outfit, body="Male", keep_hands=True, hair=None):
             mods = [o.modifiers.new("Armature", "ARMATURE")]
         for m in mods:
             m.object = arm
-        if o.name.startswith("SuperHero"):
+        if o.name.lower().startswith("superhero"):
             bm = bmesh.new()
             bm.from_mesh(o.data)
             dead = []
@@ -355,3 +355,60 @@ def ik_clip(arm, name, base, keys, length, follow="spine_03", look=None):
     add_clip(arm, act)
     arm.animation_data.action = None
     return act
+
+
+def weight_by(obj, fn):
+    """Give obj an armature skin: fn(world_pos) -> {bone: weight}."""
+    groups = {}
+    for v in obj.data.vertices:
+        w = fn(obj.matrix_world @ v.co)
+        total = sum(w.values()) or 1
+        for bone, x in w.items():
+            if bone not in groups:
+                groups[bone] = obj.vertex_groups.new(name=bone)
+            groups[bone].add([v.index], x / total, "REPLACE")
+
+
+def skin_to(arm, obj, fn):
+    weight_by(obj, fn)
+    obj.parent = arm
+    m = obj.modifiers.new("Armature", "ARMATURE")
+    m.object = arm
+    return obj
+
+
+def grid(name, rows, cols, at):
+    """Grid mesh; at(i/rows, j/cols) -> world position."""
+    me = bpy.data.meshes.new(name)
+    bm = bmesh.new()
+    vs = [[bm.verts.new(at(i / rows, j / cols)) for j in range(cols + 1)] for i in range(rows + 1)]
+    for i in range(rows):
+        for j in range(cols):
+            bm.faces.new((vs[i][j], vs[i][j + 1], vs[i + 1][j + 1], vs[i + 1][j]))
+    bm.to_mesh(me)
+    bm.free()
+    o = bpy.data.objects.new(name, me)
+    bpy.context.scene.collection.objects.link(o)
+    for p in me.polygons:
+        p.use_smooth = True
+    return o
+
+
+def crown(name, center, radius, height, points=8, mat=None, gem=None):
+    """Gold crown ring with pointed tips (and a gem at each tip)."""
+    ring = lathe(name, [(radius * 0.98, 0.0), (radius * 1.04, 0.1), (radius * 1.04, 0.35), (radius, 0.4)],
+                 center, center + Vector((0, 0, height)), segments=40)
+    parts = [ring]
+    for i in range(points):
+        a = 2 * math.pi * i / points
+        base = center + Vector((math.cos(a) * radius, math.sin(a) * radius, height * 0.38))
+        tip = lathe(f"{name}_tip{i}", [(0.022, 0.0), (0.012, 0.6), (0.0, 1.0)], base, base + Vector((0, 0, height * 0.75)), segments=8)
+        parts.append(tip)
+        if gem:
+            g = lathe(f"{name}_gem{i}", [(0.0, 0.0), (0.012, 0.5), (0.0, 1.0)], base + Vector((0, 0, height * 0.72)), base + Vector((0, 0, height * 0.72 + 0.024)), segments=10)
+            g.data.materials.append(gem)
+            parts.append(g)
+    for p in parts:
+        if mat and not p.data.materials:
+            p.data.materials.append(mat)
+    return parts
