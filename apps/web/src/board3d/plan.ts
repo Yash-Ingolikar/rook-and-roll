@@ -6,17 +6,19 @@
  * the previous one has finished.
  */
 import { fileOf, rankOf, sqAt, type Board, type ChessMove, type Kind, type Square } from '@rook-and-roll/engine';
+import type { Mood } from './sets/types';
 
 export type AnimStep =
   | { kind: 'move'; id: string; from: Square; to: Square; leap?: boolean }
   | { kind: 'attack'; id: string; from: Square; target: Square; victimId: string; ranged: boolean }
   | { kind: 'die'; id: string }
-  | { kind: 'promote'; id: string; into: Kind };
+  | { kind: 'promote'; id: string; into: Kind }
+  | { kind: 'react'; id: string; mood: Mood };
 
 export type AnimPlan = AnimStep[][];
 
-/** Archers (bishops) and cannons (rooks) strike from where they stand. */
-const RANGED: Kind[] = ['b', 'r'];
+/** Archers (bishops) and cannons (rooks) strike from where they stand; the Queen throws from close by. */
+const RANGED: Kind[] = ['b', 'r', 'q'];
 
 export function planMove(before: Board, move: ChessMove, after: Board): AnimPlan {
   const mover = before[move.from];

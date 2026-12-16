@@ -1,0 +1,289 @@
+/**
+ * One Warriors piece on the board: its animated model (a clone of the loaded GLB), recoloured for
+ * its side, with an animation mixer and a few helpers to play its clips.
+ *
+ * Models are made in Blender by `tools/blender/*.py` (see apps/web/public/sets/warriors/CREDITS.md).
+ * Every human model faces +Z and is about 1.9 units tall; `SCALE` brings it to board size.
+ */
+import {
+  AnimationMixer,
+  BufferGeometry,
+  Color as ThreeColor,
+  Group,
+  Line,
+  LineBasicMaterial,
+  LoopOnce,
+  LoopRepeat,
+  Vector3,
+  type AnimationAction,
+  type AnimationClip,
+  type Bone,
+  type Material,
+  type Mesh,
+  type MeshStandardMaterial,
+  type Object3D,
+} from 'three';
+import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
+import type { Color, Kind } from '@rook-and-roll/engine';
+import type { PieceModel } from '../types';
+
+export interface Template {
+  scene: Group;
+  clips: AnimationClip[];
+}
+
+/** Which model file each piece uses. The knight also uses the horse. */
+export const FILES: Record<Kind, string> = { p: 'soldier', n: 'knight', b: 'archer', r: 'cannon', q: 'queen', k: 'king' };
+
+/** Model units to board squares. */
+const SCALE: Record<Kind, number> = { p: 0.48, n: 0.4, b: 0.48, r: 0.95, q: 0.5, k: 0.52 };
+
+/**
+ * Side colours, by material name. Materials not listed keep their own look; textured outfit
+ * materials (names starting `MI_`) are darkened for Black so the two armies read apart.
+ */
+const SIDE: Record<Color, Record<string, number>> = {
+  w: {
+    accent: 0xd8a93a, tabard: 0xeee6d2, royal: 0x2c4fa6, steel: 0xb2b7bf, darksteel: 0x70747c, bronze: 0xc89448,
+    horse_coat: 0xe9e4da, horse_mane: 0xbdb3a2, gem: 0x2a6fd6,
+  },
+  b: {
+    accent: 0xb3261e, tabard: 0x2a2a2e, royal: 0x701018, steel: 0x34373e, darksteel: 0x1d1e22, bronze: 0x3e4149,
+    horse_coat: 0x231d1a, horse_mane: 0x0d0b0a, gem: 0xd01818, wood: 0x3a2414,
+  },
+};
+const OUTFIT_TINT: Record<Color, number> = { w: 0xffffff, b: 0x6d6872 };
+const HAIR_TINT: Record<Color, number> = { w: 0x8a6a48, b: 0x2c2018 };
+
+/** One shared material per side and name, so 16 pieces of an army don't make 16 copies. */
+const materialCache = new Map<string, Material>();
+function sideMaterial(m: Material, color: Color): Material {
+  const key = `${color}:${m.uuid}`;
+  let out = materialCache.get(key);
+  if (!out) {
+    const c = m.clone() as MeshStandardMaterial;
+    const hex = SIDE[color][m.name];
+    if (hex !== undefined) c.color = new ThreeColor(hex);
+    else if (m.name.startsWith('MI_Hair')) c.color = new ThreeColor(HAIR_TINT[color]);
+    else if (m.name.startsWith('MI_') && !m.name.includes('Superhero') && !m.name.includes('Eyes')) c.color = new ThreeColor(OUTFIT_TINT[color]);
+    out = c;
+    materialCache.set(key, out);
+  }
+  return out;
+}
+
+function recolour(root: Object3D, color: Color): void {
+  root.traverse((o) => {
+    const mesh = o as Mesh;
+    if (!mesh.isMesh) return;
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    // Skinned meshes move far from their bind pose (a knight's charge); don't let culling hide them.
+    mesh.frustumCulled = false;
+    mesh.material = Array.isArray(mesh.material) ? mesh.material.map((m) => sideMaterial(m, color)) : sideMaterial(mesh.material, color);
+  });
+}
+
+export interface PlayOptions {
+  fade?: number;
+  loop?: boolean;
+  speed?: number;
+  /** Start this far into the clip (seconds of clip time). */
+  from?: number;
+}
+
+/** A skeleton with its clips: a character, or the knight's horse. */
+export class Rig {
+  readonly mixer: AnimationMixer;
+  private actions = new Map<string, AnimationAction>();
+  current: AnimationAction | null = null;
+  currentName = '';
+
+  constructor(
+    readonly object: Object3D,
+    clips: AnimationClip[],
+  ) {
+    this.mixer = new AnimationMixer(object);
+    for (const c of clips) this.actions.set(c.name, this.mixer.clipAction(c));
+  }
+
+  has(name: string): boolean {
+    return this.actions.has(name);
+  }
+
+  /** Length of a clip in seconds (at speed 1). */
+  length(name: string): number {
+    return this.actions.get(name)?.getClip().duration ?? 0;
+  }
+
+  /** Cross-fade to a clip. Returns how long it lasts at the given speed. */
+  play(name: string, o: PlayOptions = {}): number {
+    const next = this.actions.get(name);
+    if (!next) return 0;
+    const { fade = 0.2, loop = false, speed = 1, from = 0 } = o;
+    next.reset();
+    next.setLoop(loop ? LoopRepeat : LoopOnce, Infinity);
+    next.clampWhenFinished = !loop;
+    next.timeScale = speed;
+    next.time = from;
+    next.enabled = true;
+    next.setEffectiveWeight(1);
+    next.play();
+    if (this.current && this.current !== next) {
+      if (fade > 0) this.current.crossFadeTo(next, fade, false);
+      else this.current.stop();
+    }
+    this.current = next;
+    this.currentName = name;
+    return (next.getClip().duration - from) / Math.max(0.01, speed);
+  }
+
+  /** Jump the current clip to its end pose. */
+  toEnd(): void {
+    if (!this.current) return;
+    this.current.time = this.current.getClip().duration;
+    this.mixer.update(0);
+  }
+}
+
+/** A Warriors piece. `root` is moved on the board; `body` is the scaled model inside it. */
+export class Actor implements PieceModel {
+  readonly root = new Group();
+  readonly parts: Record<string, Object3D> = {};
+  readonly rig: Rig | null;
+  /** The knight's horse. */
+  readonly horse: Rig | null = null;
+  /** The knight himself (seated on the horse's saddle). */
+  readonly rider: Object3D | null = null;
+  private bowString: Line | null = null;
+  private stringHand: Bone | null = null;
+  mood: 'calm' | 'fear' | 'yield' = 'calm';
+
+  constructor(
+    readonly kind: Kind,
+    readonly color: Color,
+    templates: Record<string, Template>,
+  ) {
+    const t = templates[FILES[kind]];
+    const body = cloneSkinned(t.scene) as Group;
+    recolour(body, color);
+    body.scale.setScalar(SCALE[kind]);
+    this.root.userData.facing = color === 'w' ? Math.PI : 0;
+    this.root.rotation.y = this.root.userData.facing;
+    this.parts.body = body;
+
+    if (kind === 'n') {
+      const h = templates.horse;
+      const horse = cloneSkinned(h.scene) as Group;
+      recolour(horse, color);
+      horse.scale.setScalar(SCALE.n);
+      this.horse = new Rig(horse, h.clips);
+      this.horse.play('idle', { loop: true, fade: 0 });
+      this.root.add(horse);
+      this.parts.horse = horse;
+      // Seat the rider: his hips go on the saddle mark, at his own scale.
+      this.rig = new Rig(body, t.clips);
+      this.rig.play('ride', { loop: true, fade: 0 });
+      this.rig.mixer.update(0);
+      this.horse.mixer.update(0);
+      const seat = horse.getObjectByName('saddle_seat') ?? horse;
+      seat.add(body);
+      horse.updateMatrixWorld(true);
+      const seatScale = seat.getWorldScale(new Vector3()).x;
+      body.scale.setScalar(SCALE.n / seatScale);
+      body.position.set(0, 0, 0);
+      body.updateMatrixWorld(true);
+      const pelvis = body.getObjectByName('pelvis');
+      if (pelvis) {
+        const p = seat.worldToLocal(pelvis.getWorldPosition(new Vector3()));
+        body.position.sub(p);
+      }
+      this.rider = body;
+    } else if (kind !== 'r') {
+      this.rig = new Rig(body, t.clips);
+      this.rig.play('idle', { loop: true, fade: 0, from: Math.random() * 2 });
+      this.root.add(body);
+    } else {
+      this.rig = null;
+      this.root.add(body);
+    }
+
+    body.traverse((o) => {
+      if (o.name && !(o.name in this.parts)) this.parts[o.name] = o;
+    });
+    if (kind === 'b') this.makeBowString();
+  }
+
+  /** The archer's bowstring: tip to tip, pulled back by the drawing hand while he shoots. */
+  private makeBowString(): void {
+    const geo = new BufferGeometry().setFromPoints([new Vector3(), new Vector3(), new Vector3()]);
+    this.bowString = new Line(geo, new LineBasicMaterial({ color: 0xe8e0c8 }));
+    this.bowString.frustumCulled = false;
+    this.bowString.userData.ownGeometry = true;
+    this.root.add(this.bowString);
+    this.stringHand = (this.parts.hand_r as Bone) ?? null;
+  }
+
+  /** Is the archer drawing (string follows his hand)? */
+  drawing = false;
+
+  tick(dt: number): void {
+    this.rig?.mixer.update(dt);
+    this.horse?.mixer.update(dt);
+    if (this.bowString) this.updateString();
+  }
+
+  private updateString(): void {
+    const top = this.parts.tip_top;
+    const bottom = this.parts.tip_bottom;
+    const line = this.bowString!;
+    if (!top || !bottom || !top.parent || this.parts.bow_top?.userData.broken) {
+      line.visible = false;
+      return;
+    }
+    line.visible = true;
+    this.root.updateMatrixWorld(true);
+    const a = this.root.worldToLocal(top.getWorldPosition(new Vector3()));
+    const b = this.root.worldToLocal(bottom.getWorldPosition(new Vector3()));
+    const mid = a.clone().lerp(b, 0.5);
+    if (this.drawing && this.stringHand) mid.copy(this.root.worldToLocal(this.stringHand.getWorldPosition(new Vector3())));
+    const pos = line.geometry.attributes.position;
+    pos.setXYZ(0, a.x, a.y, a.z);
+    pos.setXYZ(1, mid.x, mid.y, mid.z);
+    pos.setXYZ(2, b.x, b.y, b.z);
+    pos.needsUpdate = true;
+  }
+
+  /** Give this piece its own materials, so it can fade without fading its whole army. */
+  ownMaterials(): Material[] {
+    const own: Material[] = [];
+    this.root.traverse((o) => {
+      const mesh = o as Mesh;
+      if (!mesh.isMesh && !(o as Line).isLine) return;
+      const swap = (m: Material) => {
+        const c = m.clone();
+        c.transparent = true;
+        own.push(c);
+        return c;
+      };
+      mesh.material = Array.isArray(mesh.material) ? mesh.material.map(swap) : swap(mesh.material as Material);
+    });
+    this.root.userData.ownMaterials = own;
+    return own;
+  }
+
+  dispose(): void {
+    for (const m of (this.root.userData.ownMaterials as Material[] | undefined) ?? []) m.dispose();
+    this.bowString?.geometry.dispose();
+    this.rig?.mixer.stopAllAction();
+    this.horse?.mixer.stopAllAction();
+  }
+
+  /** Where a part is in the world (e.g. the cannon's muzzle, the queen's potion hand). */
+  worldOf(name: string, fallback?: Vector3): Vector3 {
+    const p = this.parts[name];
+    if (!p) return fallback ?? this.root.position.clone();
+    this.root.updateMatrixWorld(true);
+    return p.getWorldPosition(new Vector3());
+  }
+}

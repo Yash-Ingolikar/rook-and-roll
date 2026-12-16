@@ -6,11 +6,12 @@
  * No React and no WebGL here, so it is tested in plain Node (test/runner.test.ts).
  */
 import { Vector3, type Object3D } from 'three';
-import { applyChessMove, STANDARD_RULES, type Board, type ChessMove, type ChessState } from '@rook-and-roll/engine';
+import { applyChessMove, chessStatus, inCheck, STANDARD_RULES, type Board, type ChessMove, type ChessState, type Color } from '@rook-and-roll/engine';
 import { squareToWorld } from './coords';
 import { planMove, type AnimStep } from './plan';
 import { emptyQueue, enqueue, next, speedFor, type QueueState } from './queue';
-import type { Anim, PieceModel, PieceSet } from './sets/types';
+import type { Anim, Mood, PieceModel, PieceSet, Stage } from './sets/types';
+import type { SoundName } from '../game/sounds';
 import { parallel } from './sets/warriors/tween';
 
 const world = (s: number) => {
@@ -37,6 +38,26 @@ function isNextMove(prev: ChessState, move: ChessMove, state: ChessState): boole
   }
 }
 
+/** How each King feels in a position: yields when checkmated, afraid in check, calm otherwise. */
+export function moods(state: ChessState): Record<Color, Mood> {
+  let mated: Color | null = null;
+  try {
+    const st = chessStatus(state);
+    if (st.kind === 'checkmate') mated = state.turn;
+  } catch {
+    /* a position the engine can't judge (tests): treat as calm */
+  }
+  const of = (c: Color): Mood => (mated === c ? 'yield' : safeInCheck(state, c) ? 'fear' : 'calm');
+  return { w: of('w'), b: of('b') };
+}
+function safeInCheck(state: ChessState, c: Color): boolean {
+  try {
+    return inCheck(state, c);
+  } catch {
+    return false;
+  }
+}
+
 interface Job {
   plan: AnimStep[][];
   /** The board this job ends on, to line every model up with afterwards. */
@@ -51,11 +72,17 @@ export class SceneRunner {
   private jobs: Job[] = [];
   private phase = 0;
   private running: Anim | null = null;
+  private readonly stage: Stage;
+  /** Where the current scene is happening (for the cinematic camera), or null. */
+  focus: Vector3 | null = null;
 
   constructor(
     private readonly group: Object3D,
     private set: PieceSet,
-  ) {}
+    sound: (name: SoundName) => void = () => {},
+  ) {
+    this.stage = { scene: group, sound: (n) => sound(n) };
+  }
 
   get busy(): boolean {
     return this.queue.playing !== null;
@@ -68,16 +95,39 @@ export class SceneRunner {
     if (prev && sameBoard(prev.board, state.board)) return;
     if (!prev || !move || !animate || !isNextMove(prev, move, state)) {
       this.snap(state.board);
+      this.poseKings(state);
       return;
     }
-    const job = { plan: planMove(prev.board, move, state.board), board: state.board };
+    const plan = planMove(prev.board, move, state.board);
+    // Kings react once the move has played: fear in check, yield at checkmate, calm again after.
+    const before = moods(prev);
+    const after = moods(state);
+    const reacts = (['w', 'b'] as Color[]).flatMap((c) => {
+      if (before[c] === after[c]) return [];
+      const king = state.board.find((p) => p?.kind === 'k' && p.color === c);
+      return king ? [{ kind: 'react' as const, id: king.id, mood: after[c] }] : [];
+    });
+    if (reacts.length) plan.push(reacts);
+    const job = { plan, board: state.board };
     this.jobs.push(job);
     this.queue = enqueue(this.queue, job.plan);
+  }
+
+  /** Advance the pieces' own clips and the effects, with or without a scene playing. */
+  ambient(dt: number): void {
+    for (const m of this.models.values()) m.tick?.(dt);
+    this.set.tick?.(dt);
+  }
+
+  /** Is anything still moving on its own (effects settling)? */
+  get settling(): boolean {
+    return this.group.children.some((c) => c.userData.fx);
   }
 
   /** Advance animations by `dt` seconds. Returns true while anything is still playing. */
   tick(dt: number, fast: boolean): boolean {
     const scaled = dt * speedFor(this.queue, fast);
+    this.ambient(scaled);
     while (this.queue.playing) {
       const plan = this.queue.playing;
       if (!this.running) {
@@ -85,8 +135,10 @@ export class SceneRunner {
           this.align(this.jobs.shift()!.board);
           this.queue = next(this.queue);
           this.phase = 0;
+          this.focus = null;
           continue;
         }
+        this.focus = this.focusOf(plan[this.phase]);
         this.running = parallel(...plan[this.phase].map((s) => this.animate(s)));
       }
       if (!this.running.update(scaled)) return true;
@@ -106,15 +158,40 @@ export class SceneRunner {
   useSet(set: PieceSet): void {
     if (set === this.set) return;
     this.set = set;
-    for (const m of this.models.values()) this.group.remove(m.root);
+    for (const m of this.models.values()) this.drop(m);
     this.models.clear();
+    this.set.reset?.();
     if (this.state) this.snap(this.state.board);
+  }
+
+  /** The middle of a phase's action: attacker and target, or the piece that moves. */
+  private focusOf(phase: AnimStep[]): Vector3 | null {
+    for (const s of phase) {
+      if (s.kind === 'attack') return world(s.from).lerp(world(s.target), 0.5);
+      if (s.kind === 'die' || s.kind === 'react' || s.kind === 'promote') {
+        const m = this.model(s.id);
+        if (m) return m.root.position.clone();
+      }
+    }
+    return null;
+  }
+
+  /** Put each King in the pose his position calls for, without animating. */
+  private poseKings(state: ChessState): void {
+    if (!this.set.pose) return;
+    const mood = moods(state);
+    for (const p of state.board) if (p?.kind === 'k') {
+      const m = this.model(p.id);
+      if (m) this.set.pose(m, mood[p.color]);
+    }
   }
 
   /** Drop all animations and line the scene up with a board at once. */
   private snap(board: Board): void {
     this.running?.finish();
     this.running = null;
+    this.focus = null;
+    this.set.reset?.();
     this.queue = emptyQueue();
     this.jobs = [];
     this.phase = 0;
@@ -131,22 +208,24 @@ export class SceneRunner {
     if (!m) return noop;
     switch (step.kind) {
       case 'move':
-        return this.set.move(m, world(step.from), world(step.to), !!step.leap);
+        return this.set.move(m, world(step.from), world(step.to), !!step.leap, this.stage);
       case 'attack':
-        return this.set.attack(m, world(step.from), world(step.target), step.ranged, this.group);
+        return this.set.attack(m, world(step.from), world(step.target), step.ranged, this.stage, this.model(step.victimId));
       case 'die':
-        return this.set.die(m, this.group);
+        return this.set.die(m, this.stage);
+      case 'react':
+        return this.set.react?.(m, step.mood, this.stage) ?? noop;
       case 'promote': {
         const into = this.build(step.id, step.into, m.color);
         into.root.position.copy(m.root.position);
         into.root.visible = false;
-        const swap = this.set.promote(m, into);
+        const swap = this.set.promote(m, into, this.stage);
         // The old model leaves the scene when the swap is done.
         return {
-          update: (dt) => swap.update(dt) && (this.group.remove(m.root), true),
+          update: (dt) => swap.update(dt) && (this.drop(m), true),
           finish: () => {
             swap.finish();
-            this.group.remove(m.root);
+            this.drop(m);
           },
         };
       }
@@ -169,7 +248,7 @@ export class SceneRunner {
       alive.add(p.id);
       let m = this.model(p.id);
       if (m && (m.kind !== p.kind || m.color !== p.color)) {
-        this.group.remove(m.root);
+        this.drop(m);
         m = undefined;
       }
       m ??= this.build(p.id, p.kind, p.color);
@@ -181,10 +260,15 @@ export class SceneRunner {
     });
     for (const [id, m] of this.models) {
       if (alive.has(id)) continue;
-      this.group.remove(m.root);
+      this.drop(m);
       this.models.delete(id);
     }
-    // Anything else (a stray arrow or puff from a cut-off animation) goes too.
-    for (const child of [...this.group.children]) if (this.idOf(child) === null) this.group.remove(child);
+    // Anything else goes too, except effects that are still settling (the set removes those).
+    for (const child of [...this.group.children]) if (this.idOf(child) === null && !child.userData.fx) this.group.remove(child);
+  }
+
+  private drop(m: PieceModel): void {
+    this.group.remove(m.root);
+    m.dispose?.();
   }
 }
