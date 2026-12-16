@@ -412,3 +412,43 @@ def crown(name, center, radius, height, points=8, mat=None, gem=None):
         if mat and not p.data.materials:
             p.data.materials.append(mat)
     return parts
+
+
+def join(objs, name):
+    """Join objects into one (all must share a parent bone or none)."""
+    bpy.ops.object.select_all(action="DESELECT")
+    for o in objs:
+        o.select_set(True)
+    bpy.context.view_layer.objects.active = objs[0]
+    for o in objs:
+        bpy.context.view_layer.objects.active = o
+        for m in list(o.modifiers):
+            bpy.ops.object.modifier_apply(modifier=m.name)
+    bpy.context.view_layer.objects.active = objs[0]
+    bpy.ops.object.join()
+    objs[0].name = name
+    return objs[0]
+
+
+def skirt(arm, name, top_z, bottom_z, prof, mat, legs=0.38, scale_xy=(1.0, 0.9), segments=48, thick=0.008):
+    """Long skirt or coat tail around the pelvis, skinned to sway with the legs."""
+    pel = bone_point(arm, "pelvis")
+    hip_z = bone_point(arm, "thigh_l").z
+    o = lathe(name, prof, Vector((0, pel.y, bottom_z)), Vector((0, pel.y, top_z)), segments=segments, scale_xy=scale_xy)
+    o.data.materials.append(mat)
+    bpy.ops.object.select_all(action="DESELECT")
+    o.select_set(True)
+    bpy.context.view_layer.objects.active = o
+    bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+    def w(p):
+        if p.z >= hip_z:
+            return {"pelvis": 1.0} if p.z < top_z - 0.05 else {"spine_01": 1.0}
+        t = max(0.0, min(1.0, (hip_z - p.z) / (hip_z - bottom_z)))
+        k = legs * min(1.0, t * 1.4)
+        wl = max(0.0, min(1.0, (p.x / 0.2 + 0.35) / 0.7))
+        return {"pelvis": 1.0 - k, "thigh_l": k * wl, "thigh_r": k * (1 - wl)}
+    skin_to(arm, o, w)
+    so = o.modifiers.new("solid", "SOLIDIFY")
+    so.thickness = thick
+    bpy.ops.object.modifier_move_up(modifier="solid")
+    return o
