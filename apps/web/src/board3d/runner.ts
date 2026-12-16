@@ -89,6 +89,7 @@ export class SceneRunner {
     sound: (name: SoundName) => void = () => {},
   ) {
     this.stage = { scene: group, sound: (n) => sound(n), quick: true };
+    this.set.prepare?.(this.stage);
   }
 
   get busy(): boolean {
@@ -171,6 +172,7 @@ export class SceneRunner {
     for (const m of this.models.values()) this.drop(m);
     this.models.clear();
     this.set.reset?.();
+    this.set.prepare?.(this.stage);
     if (this.state) this.snap(this.state.board);
   }
 
@@ -276,7 +278,7 @@ export class SceneRunner {
       this.models.delete(id);
     }
     // Anything else goes too, except effects that are still settling (the set removes those).
-    for (const child of [...this.group.children]) if (this.idOf(child) === null && !child.userData.fx) this.group.remove(child);
+    for (const child of [...this.group.children]) if (this.idOf(child) === null && !child.userData.fx && !child.userData.keep) this.group.remove(child);
   }
 
   private drop(m: PieceModel): void {

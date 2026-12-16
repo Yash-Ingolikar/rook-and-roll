@@ -13,7 +13,7 @@ for piece in cannon soldier archer queen king knight horse; do
   # --palette/--flatten off keep material names (the game recolours by name) and bone attachments
   npx -y @gltf-transform/cli@4 optimize "$tmp/$piece.glb" "$tmp/$piece.opt.glb" \
     --texture-compress webp --texture-size 512 --compress meshopt \
-    --simplify false --flatten false --palette false --join false > /dev/null
+    --simplify false --flatten false --palette false --join false --prune false > /dev/null
   # Fewer triangles so a full board (32 skinned warriors) stays smooth on phones. Swordsmen and
   # archers come 8 and 2 to a side, so they are slimmed hardest.
   case $piece in soldier|archer) ratio=0.25 err=0.01 ;; *) ratio=0.4 err=0.004 ;; esac

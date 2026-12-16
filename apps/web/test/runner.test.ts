@@ -23,7 +23,7 @@ function settle(r: SceneRunner, fast = false) {
 /** Every piece on the board has one visible model standing on its square, and nothing else but fading effects is in the scene. */
 function expectMatches(r: SceneRunner, group: Group, s: ChessState) {
   const pieces = s.board.flatMap((p, i) => (p ? [{ p, i }] : []));
-  expect(group.children.filter((c) => !c.userData.fx)).toHaveLength(pieces.length);
+  expect(group.children.filter((c) => !c.userData.fx && !c.userData.keep)).toHaveLength(pieces.length);
   for (const { p, i } of pieces) {
     const m = r.models.get(p.id)!;
     expect(m.kind).toBe(p.kind);
@@ -209,5 +209,22 @@ describe('3D scene runner', () => {
     const quick = timeFor(false);
     expect(quick).toBeLessThan(3.2);
     expect(timeFor(true)).toBeGreaterThan(quick + 1);
+  });
+
+  it('never adds or removes lights during a fight (that would stall the game while shaders rebuild)', () => {
+    const { group, r } = setup();
+    const lights = () => {
+      let n = 0;
+      group.traverse((o) => {
+        if ((o as { isLight?: boolean }).isLight) n++;
+      });
+      return n;
+    };
+    const s = fromFen('4k3/8/8/8/8/8/8/R2nK3 w - - 0 1');
+    r.show(s, null, true);
+    const before = lights();
+    const n = play(s, 'a1', 'd1');
+    r.show(n.state, n.move, true);
+    for (let i = 0; i < 600 && r.tick(1 / 60, false); i++) expect(lights()).toBe(before);
   });
 });

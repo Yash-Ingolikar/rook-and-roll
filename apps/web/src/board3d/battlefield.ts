@@ -9,6 +9,8 @@ export interface Battlefield {
   root: THREE.Group;
   sky: THREE.Texture;
   update(t: number): void;
+  /** Free its geometry, materials and textures (when the scene is rebuilt). */
+  dispose(): void;
 }
 
 function noiseTex(w: number, h: number, base: string, spread: number, seed = 1, grain = 1) {
@@ -32,10 +34,11 @@ function stoneBlocksTex(seed: number) {
   for (let i = 0; i < 4000; i++) { const v = (r() - 0.5) * 0.25; g.fillStyle = v > 0 ? `rgba(255,255,255,${v})` : `rgba(0,0,0,${-v})`; g.fillRect(r() * 256, r() * 256, 2, 2); }
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
 }
-function skyTex() {
+function skyTex(time: TimeOfDay) {
   const c = document.createElement('canvas'); c.width = 4; c.height = 256; const g = c.getContext('2d')!;
   const gr = g.createLinearGradient(0, 0, 0, 256);
-  gr.addColorStop(0, '#1b2238'); gr.addColorStop(0.45, '#4a3a4a'); gr.addColorStop(0.7, '#b0603a'); gr.addColorStop(0.85, '#e3a05a'); gr.addColorStop(1, '#3a2a22');
+  if (time === 'day') { gr.addColorStop(0, '#4f8fd6'); gr.addColorStop(0.6, '#9cc8ee'); gr.addColorStop(0.85, '#dcecf6'); gr.addColorStop(1, '#a9b98a'); }
+  else { gr.addColorStop(0, '#1b2238'); gr.addColorStop(0.45, '#4a3a4a'); gr.addColorStop(0.7, '#b0603a'); gr.addColorStop(0.85, '#e3a05a'); gr.addColorStop(1, '#3a2a22'); }
   g.fillStyle = gr; g.fillRect(0, 0, 4, 256);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
@@ -45,7 +48,22 @@ function glowTex() {
   g.fillStyle = gr; g.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c);
 }
 
-export function buildBattlefield({ sides = { white: 0xd8a93a, black: 0xb3261e }, light = true } = {}): Battlefield {
+/** The file and rank (0-7) of the board tile centred at (x, z), and whether it is a light square (a1 is dark). */
+export function tileSquare(x: number, z: number): { file: number; rank: number; light: boolean } {
+  const file = Math.round(x + 3.5);
+  const rank = Math.round(3.5 - z);
+  return { file, rank, light: (file + rank) % 2 === 1 };
+}
+
+/** Bright day (the default) or dusk with torchlight. */
+export type TimeOfDay = 'day' | 'dusk';
+
+export function buildBattlefield({
+  sides = { white: 0xd8a93a, black: 0xb3261e },
+  light = true,
+  time = 'day' as TimeOfDay,
+} = {}): Battlefield {
+  const day = time === 'day';
   const root = new THREE.Group();
   const updates: ((t: number) => void)[] = [];
 
@@ -55,7 +73,7 @@ export function buildBattlefield({ sides = { white: 0xd8a93a, black: 0xb3261e },
   let s = 11; const r = () => ((s = (s * 16807) % 2147483647) / 2147483647);
   const tiles = new THREE.Group();
   for (let f = 0; f < 8; f++) for (let k = 0; k < 8; k++) {
-    const lightSq = (f + k) % 2 === 1;
+    const lightSq = tileSquare(f - 3.5, k - 3.5).light;
     const m = new THREE.MeshStandardMaterial({ map: lightSq ? sand : slate, roughness: 0.85,
       color: new THREE.Color().setHSL(0, 0, (lightSq ? 0.66 : 0.8) + r() * 0.1) });
     const t = new THREE.Mesh(tileGeo, m);
@@ -71,13 +89,13 @@ export function buildBattlefield({ sides = { white: 0xd8a93a, black: 0xb3261e },
     const b = new THREE.Mesh(new THREE.BoxGeometry(w, 0.34, d), rimMat); b.position.set(x, -0.02, z); b.castShadow = b.receiveShadow = true; root.add(b);
   }
   // --- Ground: trampled earth with grass patches ---
-  const dirt = noiseTex(256, 256, '#4a3a26', 0.35, 21, 2); dirt.repeat.set(10, 10);
-  const ground = new THREE.Mesh(new THREE.CircleGeometry(40, 48), new THREE.MeshStandardMaterial({ map: dirt, roughness: 1, color: 0x8a7a5a }));
+  const dirt = noiseTex(256, 256, day ? '#6f7a3c' : '#4a3a26', 0.35, 21, 2); dirt.repeat.set(10, 10);
+  const ground = new THREE.Mesh(new THREE.CircleGeometry(40, 48), new THREE.MeshStandardMaterial({ map: dirt, roughness: 1, color: day ? 0xb8c08a : 0x8a7a5a }));
   ground.rotation.x = -Math.PI / 2; ground.position.y = -0.19; ground.receiveShadow = true; root.add(ground);
 
   // --- Castle walls with towers on each army's side ---
   const wallTex = stoneBlocksTex(13); wallTex.repeat.set(6, 2);
-  const wallMat = new THREE.MeshStandardMaterial({ map: wallTex, roughness: 0.95, color: 0xb8b0a4 });
+  const wallMat = new THREE.MeshStandardMaterial({ map: wallTex, roughness: 0.95, color: day ? 0xe4dccf : 0xb8b0a4 });
   const roofMat = (c: number) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.7 });
   function castle(z: number, facing: number, sideColor: number) {
     const g = new THREE.Group(); g.position.z = z; g.rotation.y = facing;
@@ -116,7 +134,7 @@ export function buildBattlefield({ sides = { white: 0xd8a93a, black: 0xb3261e },
   castle(-11, 0, sides.black);        // Black's castle behind rank 8 (-z)
   castle(11, Math.PI, sides.white);   // White's castle behind rank 1 (+z)
   // distant hills to close the horizon
-  const hillMat = new THREE.MeshStandardMaterial({ color: 0x2c2a26, roughness: 1 });
+  const hillMat = new THREE.MeshStandardMaterial({ color: day ? 0x5f7a3e : 0x2c2a26, roughness: 1 });
   for (let i = 0; i < 9; i++) { const a = i / 9 * Math.PI * 2 + 0.3;
     const h = new THREE.Mesh(new THREE.SphereGeometry(8 + (i % 3) * 3, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), hillMat);
     h.scale.y = 0.35; h.position.set(Math.cos(a) * 30, -0.5, Math.sin(a) * 30); root.add(h); }
@@ -131,12 +149,27 @@ export function buildBattlefield({ sides = { white: 0xd8a93a, black: 0xb3261e },
     flame.position.set(x, 1.25, z); flame.scale.set(0.6, 0.9, 1); root.add(flame);
     const phase = x * 1.7 + z;
     updates.push((t: number) => { const k = 1 + 0.12 * Math.sin(t * 13 + phase) + 0.08 * Math.sin(t * 7.3 + phase * 2); flame.scale.set(0.55 * k, 0.9 * k, 1); });
-    if (light && torchLights.length < 2 && (z > 0) === (x > 0)) {
+    if (light && !day && torchLights.length < 2 && (z > 0) === (x > 0)) {
       const pl = new THREE.PointLight(0xff9a40, 4, 7, 1.6); pl.position.set(x, 1.4, z); root.add(pl); torchLights.push(pl);
       updates.push((t: number) => { pl.intensity = 4 * (1 + 0.15 * Math.sin(t * 11 + phase)); });
     }
   }
 
-  const sky = skyTex();
-  return { root, sky, update: (t) => { for (const u of updates) u(t); } };
+  const sky = skyTex(time);
+  const dispose = () => {
+    const seen = new Set<{ dispose(): void }>();
+    root.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (m.geometry) seen.add(m.geometry);
+      const mats = m.material ? (Array.isArray(m.material) ? m.material : [m.material]) : [];
+      for (const mat of mats) {
+        seen.add(mat);
+        const map = (mat as THREE.MeshStandardMaterial).map;
+        if (map) seen.add(map);
+      }
+    });
+    seen.add(sky);
+    for (const d of seen) d.dispose();
+  };
+  return { root, sky, update: (t) => { for (const u of updates) u(t); }, dispose };
 }

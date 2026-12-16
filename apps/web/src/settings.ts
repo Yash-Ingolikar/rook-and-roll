@@ -81,6 +81,9 @@ interface Settings {
   /** 3D Chess: captures play slower with the camera close in on the fight. Off = quick captures. */
   cinematic: boolean;
   setCinematic(on: boolean): void;
+  /** 3D Chess scene: bright day or dusk with torches. */
+  scene3d: 'day' | 'dusk';
+  setScene3d(time: 'day' | 'dusk'): void;
   setQuality3d(q: Quality3d): void;
   setTurnCamera(on: boolean): void;
   setBoardTheme(id: string): void;
@@ -116,6 +119,8 @@ export const useSettings = create<Settings>()(
       turnCamera: true,
       cinematic: false,
       setCinematic: (cinematic) => set({ cinematic }),
+      scene3d: 'day',
+      setScene3d: (scene3d) => set({ scene3d }),
       setQuality3d: (quality3d) => set({ quality3d }),
       setTurnCamera: (turnCamera) => set({ turnCamera }),
       lastPlace: 'local',

@@ -62,6 +62,7 @@ export function Chess3DGame({ game }: { game: GameController<Chess3D.Chess3DStat
   return (
     <GameShell
       title="3D Chess"
+      wide={!show2D}
       board={
         show2D ? (
           <Board {...boardProps} />

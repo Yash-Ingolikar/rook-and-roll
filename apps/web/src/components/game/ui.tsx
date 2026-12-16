@@ -18,9 +18,12 @@ export function GameShell({
   top,
   bottom,
   children,
+  wide = false,
 }: {
   title: string;
   board: React.ReactNode;
+  /** A wide board (3D Chess): uses more of a big screen; the board box is 5:4, not square. */
+  wide?: boolean;
   /** Above and below the board: the players and their clocks (see PlayerBar). */
   top?: React.ReactNode;
   bottom?: React.ReactNode;
@@ -29,7 +32,7 @@ export function GameShell({
   children: React.ReactNode;
 }) {
   return (
-    <div className="mx-auto max-w-6xl px-3 py-4 sm:px-6">
+    <div className={`mx-auto px-3 py-4 sm:px-6 ${wide ? 'max-w-[1800px]' : 'max-w-6xl'}`}>
       <header className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div>
           <Link to="/" className="text-sm font-semibold text-stone-500 hover:text-stone-800">
@@ -45,7 +48,7 @@ export function GameShell({
         </div>
       </header>
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
-        <div className={`mx-auto w-full ${top || bottom ? 'max-w-[min(100%,calc(100vh-290px))] space-y-2' : 'max-w-[min(100%,calc(100vh-180px))]'}`}>
+        <div className={`mx-auto w-full ${boardWidth(wide, !!(top || bottom))}`}>
           {top}
           {/* The board's own box, so a choice can sit exactly over it. */}
           <div className="relative">
@@ -58,6 +61,12 @@ export function GameShell({
       </div>
     </div>
   );
+}
+
+/** How wide the board may grow: as wide as the column, but never taller than the screen leaves room for. */
+function boardWidth(wide: boolean, bars: boolean): string {
+  if (wide) return bars ? 'max-w-[min(100%,calc((100vh-250px)*1.25))] space-y-2' : 'max-w-[min(100%,calc((100vh-150px)*1.25))]';
+  return bars ? 'max-w-[min(100%,calc(100vh-290px))] space-y-2' : 'max-w-[min(100%,calc(100vh-180px))]';
 }
 
 export function Button({ children, variant = 'dark', ...props }: React.ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'dark' | 'light' }) {

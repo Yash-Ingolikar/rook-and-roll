@@ -70,6 +70,10 @@ export class Effects {
   }
 
   tick(dt: number): void {
+    if (this.lamp && this.lampAge < this.lampLife) {
+      this.lampAge += dt;
+      this.lamp.intensity = this.lampPower * Math.max(0, 1 - this.lampAge / this.lampLife);
+    }
     for (let i = this.live.length - 1; i >= 0; i--) {
       const l = this.live[i];
       if (l.step(dt) || !l.obj.parent) {
@@ -82,6 +86,8 @@ export class Effects {
 
   /** Remove every effect at once (new game, undo). */
   clear(): void {
+    if (this.lamp) this.lamp.intensity = 0;
+    this.lampAge = Infinity;
     for (const l of this.live) {
       l.obj.parent?.remove(l.obj);
       dispose(l.obj);
@@ -119,16 +125,59 @@ export class Effects {
     }
   }
 
+  /**
+   * The one light flashes use. It stays in the scene (dark) for the board's whole life: adding and
+   * removing a light makes three.js rebuild every material's shader, which froze the game for a
+   * moment on every cannon shot and potion.
+   */
+  private lamp: PointLight | null = null;
+  private lampAge = Infinity;
+  private lampLife = 0;
+  private lampPower = 0;
+
+  /** Puts the flash light in the scene, dark. Call once when the board is set up. */
+  prepare(scene: Object3D): void {
+    if (!this.lamp) {
+      this.lamp = new PointLight(0xff9a40, 0, 4, 1.5);
+      this.lamp.userData.keep = true;
+    }
+    if (this.lamp.parent !== scene) scene.add(this.lamp);
+  }
+
   /** A short flash of light (muzzle flash, explosion). */
   flash(scene: Object3D, at: Vector3, color = 0xff9a40, power = 6, seconds = 0.35): void {
-    const light = new PointLight(color, power, 4, 1.5);
-    light.position.copy(at);
-    let age = 0;
-    this.add(scene, light, (dt) => {
-      age += dt;
-      light.intensity = power * Math.max(0, 1 - age / seconds);
-      return age >= seconds;
-    });
+    this.prepare(scene);
+    const lamp = this.lamp!;
+    lamp.color.setHex(color);
+    lamp.position.copy(at);
+    lamp.intensity = power;
+    this.lampAge = 0;
+    this.lampLife = seconds;
+    this.lampPower = power;
+  }
+
+  /** Is a flash still fading? */
+  get flashing(): boolean {
+    return this.lampAge < this.lampLife;
+  }
+
+  /**
+   * One of every kind of effect, out of sight, for the renderer to prepare its shaders and
+   * textures before the first fight (so the first capture doesn't stutter).
+   */
+  samples(): Object3D[] {
+    const out: Object3D[] = [];
+    for (const kind of Object.keys(tex()) as (keyof ReturnType<typeof tex>)[]) {
+      for (const additive of [false, true]) {
+        const s = new Sprite(new SpriteMaterial({ map: tex()[kind], transparent: true, depthWrite: false, blending: additive ? AdditiveBlending : NormalBlending }));
+        s.position.set(0, -20, 0);
+        out.push(s);
+      }
+    }
+    const ball = this.fireball();
+    ball.position.set(0, -20, 0);
+    out.push(ball);
+    return out;
   }
 
   /**
@@ -202,7 +251,6 @@ export class Effects {
     const halo = new Sprite(new SpriteMaterial({ map: tex().fire, blending: AdditiveBlending, depthWrite: false, transparent: true }));
     halo.scale.setScalar(0.5);
     ball.add(halo);
-    ball.add(new PointLight(0xff8a30, 5, 3, 1.5));
     return ball;
   }
 }

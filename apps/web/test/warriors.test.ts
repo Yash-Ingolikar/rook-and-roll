@@ -184,3 +184,14 @@ describe('Warriors piece set', () => {
 
 /** Triangles for all 32 pieces: what a mid-range phone can draw smoothly with skinning. */
 const TRIANGLE_BUDGET = 350_000;
+
+describe('Warriors knight', () => {
+  it('sits the rider on top of his horse, not under it', () => {
+    const k = set.build('n', 'w');
+    k.root.updateMatrixWorld(true);
+    const horseTop = new Box3().setFromObject(k.parts.horse.getObjectByName('saddle')!).max.y;
+    const pelvis = k.parts.pelvis.getWorldPosition(new Vector3()).y;
+    expect(pelvis).toBeGreaterThan(horseTop - 0.05);
+    expect(pelvis).toBeLessThan(horseTop + 0.2);
+  });
+});

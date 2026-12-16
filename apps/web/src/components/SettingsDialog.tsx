@@ -56,6 +56,17 @@ function SettingsDialog({ open, onClose }: { open: boolean; onClose(): void }) {
         <Row title="Turn the 3D camera" text="3D Chess on one screen: the view turns to whoever moves next.">
           <Switch on={s.turnCamera} onChange={s.setTurnCamera} label="Turn the 3D camera" />
         </Row>
+        <Row title="3D scene" text="3D Chess: a bright day, or dusk with torchlight.">
+          <select
+            value={s.scene3d}
+            onChange={(e) => s.setScene3d(e.target.value as 'day' | 'dusk')}
+            aria-label="3D scene"
+            className="rounded-lg border border-stone-300 bg-white px-2 py-1.5 text-sm font-semibold text-stone-800"
+          >
+            <option value="day">Day</option>
+            <option value="dusk">Dusk</option>
+          </select>
+        </Row>
         <Row title="Cinematic captures" text="3D Chess: the camera closes in on each fight and it plays slower. Off keeps captures quick.">
           <Switch on={s.cinematic} onChange={s.setCinematic} label="Cinematic captures" />
         </Row>

@@ -7,6 +7,8 @@
  */
 import {
   AnimationMixer,
+  Box3,
+  Object3D,
   BufferGeometry,
   Color as ThreeColor,
   Group,
@@ -21,7 +23,6 @@ import {
   type Material,
   type Mesh,
   type MeshStandardMaterial,
-  type Object3D,
 } from 'three';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import type { Color, Kind } from '@rook-and-roll/engine';
@@ -43,17 +44,22 @@ const SCALE: Record<Kind, number> = { p: 0.55, n: 0.45, b: 0.55, r: 1.05, q: 0.5
  * materials (names starting `MI_`) are darkened for Black so the two armies read apart.
  */
 const SIDE: Record<Color, Record<string, number>> = {
+  // White: polished silver, white cloth, gold. Black: blackened steel, deep crimson.
   w: {
-    accent: 0xd8a93a, tabard: 0xeee6d2, royal: 0xc9962e, steel: 0xb2b7bf, darksteel: 0x70747c, bronze: 0xc89448,
-    horse_coat: 0xe9e4da, horse_mane: 0xbdb3a2, gem: 0x2a6fd6,
+    accent: 0xe0b440, tabard: 0xf6f2e8, royal: 0xd6a632, steel: 0xe2e6ec, darksteel: 0xaab0b8, bronze: 0xe0b060,
+    horse_coat: 0xf2eee6, horse_mane: 0xd8d0c0, gem: 0x2a6fd6, wood: 0xb98a58,
   },
   b: {
-    accent: 0xc0302a, tabard: 0x8a1c22, royal: 0x8e1a22, steel: 0x5d616b, darksteel: 0x34363c, bronze: 0x5a5d66,
-    horse_coat: 0x3b2c24, horse_mane: 0x15110e, gem: 0xd01818, wood: 0x4a2e1a,
+    accent: 0xd02a20, tabard: 0x9e1820, royal: 0x8e1a22, steel: 0x2c2e34, darksteel: 0x17181b, bronze: 0x2e3036,
+    horse_coat: 0x1d1714, horse_mane: 0x0a0807, gem: 0xd01818, wood: 0x2a1a10,
   },
 };
-const OUTFIT_TINT: Record<Color, number> = { w: 0xffffff, b: 0x8f8790 };
-const HAIR_TINT: Record<Color, number> = { w: 0x8a6a48, b: 0x2c2018 };
+/**
+ * Textured outfits (cloth and leather) are multiplied by these: White lightened towards cream,
+ * Black darkened towards crimson-black, so the armies read apart even at a glance.
+ */
+const OUTFIT_TINT: Record<Color, [number, number, number]> = { w: [1.55, 1.5, 1.4], b: [0.42, 0.2, 0.2] };
+const HAIR_TINT: Record<Color, number> = { w: 0xc9a06a, b: 0x1c1410 };
 
 /** One shared material per side and name, so 16 pieces of an army don't make 16 copies. */
 const materialCache = new Map<string, Material>();
@@ -65,7 +71,7 @@ function sideMaterial(m: Material, color: Color): Material {
     const hex = SIDE[color][m.name];
     if (hex !== undefined) c.color = new ThreeColor(hex);
     else if (m.name.startsWith('MI_Hair')) c.color = new ThreeColor(HAIR_TINT[color]);
-    else if (m.name.startsWith('MI_') && !m.name.includes('Superhero') && !m.name.includes('Eyes')) c.color = new ThreeColor(OUTFIT_TINT[color]);
+    else if (m.name.startsWith('MI_') && !m.name.includes('Superhero') && !m.name.includes('Eyes')) c.color = new ThreeColor().setRGB(...OUTFIT_TINT[color]);
     out = c;
     materialCache.set(key, out);
   }
@@ -186,7 +192,7 @@ export class Actor implements PieceModel {
       this.rig.play('ride', { loop: true, fade: 0 });
       this.rig.mixer.update(0);
       this.horse.mixer.update(0);
-      const seat = horse.getObjectByName('saddle_seat') ?? horse;
+      const seat = horse.getObjectByName('saddle_seat') ?? seatOnSaddle(horse);
       seat.add(body);
       horse.updateMatrixWorld(true);
       const seatScale = seat.getWorldScale(new Vector3()).x;
@@ -286,4 +292,25 @@ export class Actor implements PieceModel {
     this.root.updateMatrixWorld(true);
     return p.getWorldPosition(new Vector3());
   }
+}
+
+/**
+ * Where the rider's hips go: the middle of the top of the saddle, carried by the bone the saddle
+ * rides on so the rider moves with the horse. (The model's own "saddle_seat" mark is an empty node,
+ * which the file optimiser drops, so it is rebuilt here from the saddle itself.)
+ */
+function seatOnSaddle(horse: Object3D): Object3D {
+  const saddle = horse.getObjectByName('saddle');
+  const seat = new Object3D();
+  seat.name = 'saddle_seat';
+  if (!saddle?.parent) {
+    horse.add(seat);
+    return seat;
+  }
+  horse.updateMatrixWorld(true);
+  const box = new Box3().setFromObject(saddle);
+  const top = new Vector3((box.min.x + box.max.x) / 2, box.max.y, (box.min.z + box.max.z) / 2);
+  saddle.parent.add(seat);
+  seat.position.copy(saddle.parent.worldToLocal(top));
+  return seat;
 }

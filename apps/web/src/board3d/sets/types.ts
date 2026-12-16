@@ -65,4 +65,8 @@ export interface PieceSet {
   tick?(dt: number): void;
   /** Drop every running effect (the scene is jumping to a new position). */
   reset?(): void;
+  /** Called when a board starts using the set: put anything permanent (lights) in the stage. */
+  prepare?(stage: Stage): void;
+  /** One of each effect, for the board to warm the renderer up with before the first capture. */
+  samples?(): Object3D[];
 }

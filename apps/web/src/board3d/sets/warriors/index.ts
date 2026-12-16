@@ -629,4 +629,6 @@ export const warriors: PieceSet = {
   pose,
   tick: (dt) => fx.tick(dt),
   reset: () => fx.clear(),
+  prepare: (stage) => fx.prepare(stage.scene),
+  samples: () => fx.samples(),
 };

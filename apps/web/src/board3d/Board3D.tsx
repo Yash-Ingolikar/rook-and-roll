@@ -47,7 +47,13 @@ const WAR_THEME: BoardTheme = {
   frame: '#6b6259',
 };
 
-const SIDE_COLOURS = { white: 0xd8a93a, black: 0xb3261e };
+const SIDE_COLOURS = { white: 0xf2ead8, black: 0x9e1820 };
+
+/** Sky light and sun for each time of day. */
+const LIGHTS = {
+  day: { sky: '#eef6ff', ground: '#7d6e52', ambient: 1.5, color: '#fff6e6', intensity: 2.8, position: [-5, 11, 6] as [number, number, number] },
+  dusk: { sky: '#ffe3c4', ground: '#3a2c22', ambient: 1.15, color: '#ffd9a8', intensity: 2.5, position: [-6, 9, 5] as [number, number, number] },
+};
 
 export default function Board3D(props: Board3DProps) {
   const quality3d = useSettings((s) => s.quality3d);
@@ -72,10 +78,17 @@ export default function Board3D(props: Board3DProps) {
       live = false;
     };
   }, [supported, pieceSet, onWebGLError]);
+  const box = useRef<HTMLDivElement>(null);
+  const full = useFullscreen(box);
   if (!supported) return null;
 
   return (
-    <div className="relative aspect-[5/4] w-full touch-none select-none overflow-hidden rounded-md bg-[#2a2420] shadow-lg" role="grid" aria-label="3D chess board">
+    <div
+      ref={box}
+      className={`relative w-full touch-none select-none overflow-hidden bg-[#2a2420] ${full.on ? 'h-full' : 'aspect-[5/4] rounded-md shadow-lg'}`}
+      role="grid"
+      aria-label="3D chess board"
+    >
       {loaded ? (
         <FailSafe onError={props.onWebGLError}>
         <Canvas
@@ -94,8 +107,41 @@ export default function Board3D(props: Board3DProps) {
       ) : (
         <div className="absolute inset-0 flex items-center justify-center text-sm font-semibold text-stone-200">Calling the armies to the field…</div>
       )}
+      {full.available && (
+        <button
+          type="button"
+          onClick={full.toggle}
+          aria-label={full.on ? 'Leave full screen' : 'Full screen'}
+          title={full.on ? 'Leave full screen (Esc)' : 'Full screen'}
+          className="absolute right-2 top-2 rounded-lg bg-black/45 p-2 text-white hover:bg-black/65"
+        >
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+            {full.on ? <path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" /> : <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />}
+          </svg>
+        </button>
+      )}
     </div>
   );
+}
+
+/**
+ * Full screen for the board, where the browser allows it (not on iPhone Safari). It is the board's
+ * parent that goes full screen, so choices shown over the board (promotion) come along.
+ */
+function useFullscreen(box: React.RefObject<HTMLDivElement | null>) {
+  const [on, setOn] = useState(false);
+  const target = () => box.current?.parentElement ?? box.current;
+  useEffect(() => {
+    const sync = () => setOn(!!document.fullscreenElement && document.fullscreenElement === (box.current?.parentElement ?? box.current));
+    document.addEventListener('fullscreenchange', sync);
+    return () => document.removeEventListener('fullscreenchange', sync);
+  }, [box]);
+  const available = typeof document !== 'undefined' && !!document.fullscreenEnabled;
+  const toggle = () => {
+    if (document.fullscreenElement) void document.exitFullscreen();
+    else void target()?.requestFullscreen().catch(() => {});
+  };
+  return { on, available, toggle };
 }
 
 /** Can this browser draw WebGL at all? Checked once before the 3D board mounts. */
@@ -115,7 +161,8 @@ function Scene(props: Board3DProps & { set: PieceSet; quality: Quality }) {
   const { state, move, orientation, autoTurn, fast, resetKey, onSquareClick, set: pieceSet, quality } = props;
   const animations = useSettings((s) => s.animations);
   const cinematic = useSettings((s) => s.cinematic);
-  const { invalidate, scene } = useThree();
+  const time = useSettings((s) => s.scene3d);
+  const { invalidate, scene, gl, camera } = useThree();
   const pieces = useMemo(() => new Group(), []);
   // One runner for the board's life; a new piece set rebuilds its models in place.
   const [runner] = useState(() => new SceneRunner(pieces, pieceSet, (n) => playSounds([n])));
@@ -128,15 +175,17 @@ function Scene(props: Board3DProps & { set: PieceSet; quality: Quality }) {
   const busy = useSceneGate((s) => s.busy);
 
   // The battlefield: built once per quality level, torch lights only on High.
-  const field = useMemo(() => buildBattlefield({ sides: SIDE_COLOURS, light: quality.level === 'high' }), [quality.level]);
+  const field = useMemo(() => buildBattlefield({ sides: SIDE_COLOURS, light: quality.level === 'high', time }), [quality.level, time]);
   useEffect(() => {
     scene.background = field.sky;
-    scene.fog = new Fog(new ThreeColor('#4a3c3a'), 22, 60);
+    scene.fog = new Fog(new ThreeColor(time === 'day' ? '#cfe0ee' : '#4a3c3a'), 24, 70);
     return () => {
       scene.background = null;
       scene.fog = null;
     };
-  }, [scene, field]);
+  }, [scene, field, time]);
+  useEffect(() => () => field.dispose(), [field]);
+  const sun = LIGHTS[time];
 
   // Feed every new state to the runner; it animates or jumps as needed.
   useEffect(() => {
@@ -146,6 +195,20 @@ function Scene(props: Board3DProps & { set: PieceSet; quality: Quality }) {
   }, [runner, state, move, animations, setBusy, invalidate]);
 
   useEffect(() => () => setBusy(false), [setBusy]);
+
+  // Build every shader the fights will need now, so the first capture doesn't stall.
+  useEffect(() => {
+    const warm = new Group();
+    for (const o of pieceSet.samples?.() ?? []) warm.add(o);
+    scene.add(warm);
+    try {
+      gl.compile(scene, camera);
+    } catch {
+      // Only a warm-up: the fights still work, they may just stutter once.
+    }
+    scene.remove(warm);
+    invalidate();
+  }, [pieceSet, scene, gl, camera, field, invalidate]);
 
   // Cinematic captures: the camera follows the runner's focus while a fight plays.
   const focus = useRef<Vector3 | null>(null);
@@ -186,11 +249,11 @@ function Scene(props: Board3DProps & { set: PieceSet; quality: Quality }) {
 
   return (
     <>
-      <hemisphereLight args={['#ffe3c4', '#3a2c22', 0.9]} />
+      <hemisphereLight args={[sun.sky, sun.ground, sun.ambient]} />
       <directionalLight
-        position={[-6, 9, 5]}
-        intensity={2.1}
-        color="#ffd9a8"
+        position={sun.position}
+        intensity={sun.intensity}
+        color={sun.color}
         castShadow={quality.shadows}
         shadow-mapSize={[1024, 1024]}
         shadow-camera-left={-6}
