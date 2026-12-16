@@ -5,8 +5,10 @@
 # sign-in services. This stops injected scripts even if a bug ever let one in.
 # Google profile pictures come from googleusercontent.com. The bot runs in a Web Worker served by
 # the site itself (worker-src 'self').
+# 3D Chess: the model decoder (meshopt) is WebAssembly ('wasm-unsafe-eval' allows compiling it, not
+# JS eval), and three.js reads the models' embedded textures through blob: URLs (connect-src, img-src).
 /*
-  Content-Security-Policy: default-src 'self'; script-src 'self' https://apis.google.com https://www.gstatic.com; connect-src 'self' wss://rook-and-roll.ingolikary.workers.dev https://*.googleapis.com https://apis.google.com; frame-src https://rook-and-roll.firebaseapp.com https://accounts.google.com https://apis.google.com; img-src 'self' data: https://*.googleusercontent.com; style-src 'self' 'unsafe-inline'; font-src 'self'; object-src 'none'; worker-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://apis.google.com https://www.gstatic.com; connect-src 'self' blob: wss://rook-and-roll.ingolikary.workers.dev https://*.googleapis.com https://apis.google.com; frame-src https://rook-and-roll.firebaseapp.com https://accounts.google.com https://apis.google.com; img-src 'self' data: blob: https://*.googleusercontent.com; style-src 'self' 'unsafe-inline'; font-src 'self'; object-src 'none'; worker-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
   X-Content-Type-Options: nosniff
   X-Frame-Options: DENY
   Referrer-Policy: strict-origin-when-cross-origin
