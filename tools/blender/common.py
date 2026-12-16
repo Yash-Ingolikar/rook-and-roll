@@ -9,7 +9,7 @@ Pack locations come from the QPACKS environment variable (default
   ual1/ ual2/  Universal Animation Library 1 and 2 [Standard]
 """
 import bpy, bmesh, math, os
-from mathutils import Vector
+from mathutils import Vector, Matrix
 
 QP = os.environ.get("QPACKS", "/tmp/qpacks")
 OUTFITS = f"{QP}/outfits/Modular Character Outfits - Fantasy[Standard]/Exports/glTF (Godot-Unreal)/Outfits/"
@@ -59,9 +59,12 @@ def character(outfit, body="Male", keep_hands=True, hair=None):
         mw = o.matrix_world.copy()
         o.parent = arm
         o.matrix_world = mw
-        for m in o.modifiers:
-            if m.type == "ARMATURE":
-                m.object = arm
+        o.parent_type = "OBJECT"
+        mods = [m for m in o.modifiers if m.type == "ARMATURE"]
+        if not mods:
+            mods = [o.modifiers.new("Armature", "ARMATURE")]
+        for m in mods:
+            m.object = arm
         if o.name.startswith("SuperHero"):
             bm = bmesh.new()
             bm.from_mesh(o.data)
@@ -277,3 +280,78 @@ def render(path):
     bpy.context.scene.render.filepath = path
     bpy.ops.render.render(write_still=True)
     print("RENDERED", path)
+
+
+def add_clip(arm, action):
+    """Register an action as a (muted) NLA track so the glTF export includes it."""
+    tr = arm.animation_data.nla_tracks.new()
+    tr.name = action.name
+    tr.strips.new(action.name, int(action.frame_range[0]), action)
+    tr.mute = True
+
+
+def ik_clip(arm, name, base, keys, length, follow="spine_03", look=None):
+    """Bake a new clip: the `base` clip for the body, with the hands pulled by IK.
+
+    keys: list of (seconds, {"hand_l": (x,y,z) | None, "hand_r": ...}) with
+    positions in rest-pose world space, carried along with the `follow` bone
+    (so "in front of the chest" stays in front of the chest when the base
+    clip kneels or leans). None, or a missing hand, means that hand follows
+    the base clip (IK influence 0). Returns the baked action."""
+    sc = bpy.context.scene
+    fps = sc.render.fps
+    bpy.ops.object.select_all(action="DESELECT")
+    bpy.context.view_layer.objects.active = arm
+    arm.animation_data.action = base
+    for tr in arm.animation_data.nla_tracks:
+        tr.mute = True
+    empties, cons = {}, {}
+    for side in ("l", "r"):
+        hand = f"hand_{side}"
+        if not any(hand in k for _, k in keys):
+            continue
+        e = bpy.data.objects.new(f"ik_{side}", None)
+        sc.collection.objects.link(e)
+        e.location = bone_point(arm, hand)
+        sc.frame_set(0)
+        # parent to the follow bone, keeping the rest-pose world position
+        e.parent = arm
+        e.parent_type = "BONE"
+        e.parent_bone = follow
+        rest_parent = arm.matrix_world @ arm.data.bones[follow].matrix_local @ Matrix.Translation((0, arm.data.bones[follow].length, 0))
+        e.matrix_parent_inverse = rest_parent.inverted()
+        empties[side] = e
+        c = arm.pose.bones[f"lowerarm_{side}"].constraints.new("IK")
+        c.target = e
+        c.chain_count = 2
+        cons[side] = c
+    last = {}
+    for t, k in keys:
+        f = round(t * fps)
+        for side, e in empties.items():
+            p = k.get(f"hand_{side}")
+            c = cons[side]
+            if p is None:
+                c.influence = 0.0
+                if side in last:
+                    e.location = last[side]
+            else:
+                c.influence = 1.0
+                e.location = Vector(p)
+                last[side] = Vector(p)
+            c.keyframe_insert("influence", frame=f)
+            e.keyframe_insert("location", frame=f)
+    end = round(length * fps)
+    bpy.ops.object.mode_set(mode="POSE")
+    for b in arm.data.bones:
+        b.select = True
+    bpy.ops.nla.bake(frame_start=0, frame_end=end, only_selected=True, visual_keying=True,
+                     clear_constraints=True, use_current_action=False, bake_types={"POSE"})
+    bpy.ops.object.mode_set(mode="OBJECT")
+    act = arm.animation_data.action
+    act.name = name
+    for e in empties.values():
+        bpy.data.objects.remove(e)
+    add_clip(arm, act)
+    arm.animation_data.action = None
+    return act
