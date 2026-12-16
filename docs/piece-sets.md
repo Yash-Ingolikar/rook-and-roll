@@ -34,8 +34,14 @@ in Node (`apps/web/test/`).
      about 1 unit = 1 square) and faces the enemy. Set `root.userData.facing` to that rotation.
    - `move`, `attack`, `die`, `promote`, and optionally `react` (the King's moods): return an `Anim`
      (`update(dt)` until it returns true, `finish()` to jump to the end). `die` must end with the piece
-     hidden. Each gets a `Stage`: the scene to add effects to, `sound(name)`, and `quick` (play the
-     short version of a death). Mark effects with `userData.fx` and remove them in `tick`/`reset`.
+     hidden. Each gets a `Stage`: the scene to add effects to, `sound(name)` (made-up sounds),
+     `sample(name, { loop })` (the set's recorded clips; returns a stop function), and `quick` (play
+     the short version of a death). Mark effects with `userData.fx` and remove them in `tick`/`reset`;
+     stop any looping clip by the end of the animation and in `reset`.
+   - `sounds()` (optional): the recorded clips, name → URL (the board loads them in the background).
+     Warriors keeps its 19 clips in `public/sets/warriors/sounds/` (built by `tools/sounds/`): a
+     footstep loop and an attack per piece, a defeat per piece but the King, plus `check` and
+     `checkmate`. Sound files need the same licence care as models; credit CC-BY ones in CREDITS.md.
    - `pose(king, mood)`: the King's mood without animating (after undo or reconnect).
 2. Add it to `PIECE_SETS` in `sets/index.ts`.
 3. Copy `test/warriors.test.ts` for the new set: every piece builds, sizes, the triangle budget and

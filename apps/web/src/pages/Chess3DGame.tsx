@@ -33,10 +33,17 @@ export function Chess3DGame({ game }: { game: GameController<Chess3D.Chess3DStat
   const turnCamera = useSettings((s) => s.turnCamera);
   const animations = useSettings((s) => s.animations);
 
-  useGameSounds(game.history, status, (before, after, move) => {
-    const s = chess3d.status(after);
-    return chess3dMoveSounds(before.board, after.board, move, s.kind === 'playing' && !!s.check, animations && !flat && !webglFailed);
-  });
+  const animated = animations && !flat && !webglFailed;
+  useGameSounds(
+    game.history,
+    status,
+    (before, after, move) => {
+      const s = chess3d.status(after);
+      return chess3dMoveSounds(before.board, after.board, move, s.kind === 'playing' && !!s.check, animated);
+    },
+    // Animated, checkmate has its own fanfare as the King yields.
+    (s) => !(animated && s.kind === 'won' && s.reason === 'checkmate'),
+  );
 
   const inCheck = status.kind === 'playing' && !!status.check;
   const checkers = inCheck ? checkersOf(state) : [];

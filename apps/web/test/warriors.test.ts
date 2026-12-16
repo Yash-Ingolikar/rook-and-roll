@@ -5,6 +5,9 @@ import { DEFAULT_SET, PIECE_SETS } from '../src/board3d/sets';
 import type { Anim, Stage } from '../src/board3d/sets/types';
 import type { SoundName } from '../src/game/sounds';
 import { loadWarriors } from './helpers/warriorsModels';
+import { existsSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { SOUND_NAMES } from '../src/board3d/sets/warriors';
 
 const set = PIECE_SETS[DEFAULT_SET];
 const KINDS: Kind[] = ['k', 'q', 'r', 'b', 'n', 'p'];
@@ -32,11 +35,25 @@ function run(a: Anim, tick?: (dt: number) => void): number {
   return Infinity;
 }
 
-/** A stage that records the sounds a scene asks for. */
-function stage(): Stage & { heard: SoundName[] } {
-  const heard: SoundName[] = [];
-  return { scene: new Object3D(), sound: (n) => heard.push(n), heard };
+/** A stage that records the sounds a scene asks for, and which sound loops are still playing. */
+function stage(): Stage & { heard: string[]; looping: Set<string> } {
+  const heard: string[] = [];
+  const looping = new Set<string>();
+  return {
+    scene: new Object3D(),
+    sound: (n: SoundName) => heard.push(n),
+    sample: (n, o) => {
+      heard.push(n);
+      if (!o?.loop) return () => {};
+      looping.add(n);
+      return () => looping.delete(n);
+    },
+    heard,
+    looping,
+  };
 }
+
+const NAME: Record<Kind, string> = { p: 'pawn', k: 'king', q: 'queen', b: 'archer', n: 'knight', r: 'rook' };
 
 /** The scene's own effects (arrows, puffs, debris), as opposed to the pieces. */
 const effects = (s: Stage) => s.scene.children.filter((c) => c.userData.fx).length;
@@ -48,6 +65,17 @@ describe('Warriors piece set', () => {
     expect(DEFAULT_SET).toBe('warriors');
     expect(set.name).toBe('Warriors');
     expect(set.load).toBeTypeOf('function');
+  });
+
+  it('ships a recorded sound file for every sound its scenes play', () => {
+    const files = set.sounds!();
+    expect(Object.keys(files).sort()).toEqual([...SOUND_NAMES].sort());
+    expect(SOUND_NAMES).toHaveLength(19);
+    for (const name of SOUND_NAMES) {
+      const path = fileURLToPath(new URL(`../public/sets/warriors/sounds/${name}.mp3`, import.meta.url));
+      expect(existsSync(path), name).toBe(true);
+      expect(files[name]).toMatch(new RegExp(`/sets/warriors/sounds/${name}\\.mp3$`));
+    }
   });
 
   it('builds every piece in both colours, each a separate copy', () => {
@@ -92,6 +120,24 @@ describe('Warriors piece set', () => {
     expect(total).toBeLessThan(TRIANGLE_BUDGET);
   });
 
+  it('plays each warrior\'s own footsteps while it walks, and stops them when it arrives or is cut short', () => {
+    for (const kind of KINDS) {
+      const st = stage();
+      const p = set.build(kind, 'w');
+      const walk = set.move(p, new Vector3(0, 0, 0), new Vector3(0, 0, -2), false, st);
+      walk.update(1 / 60);
+      walk.update(1 / 60);
+      expect(st.looping.has(`walk-${NAME[kind]}`), kind).toBe(true);
+      run(walk, (dt) => p.tick?.(dt));
+      expect(st.looping.size, kind).toBe(0);
+      const cut = set.move(p, new Vector3(0, 0, -2), new Vector3(0, 0, 0), false, st);
+      cut.update(1 / 60);
+      cut.update(1 / 60);
+      cut.finish();
+      expect(st.looping.size, kind).toBe(0);
+    }
+  });
+
   it('finishes a move on the target square, walking or leaping', () => {
     for (const kind of ['n', 'p', 'r'] as const) for (const leap of [false, true]) {
       const p = set.build(kind, 'w');
@@ -112,20 +158,20 @@ describe('Warriors piece set', () => {
       st.scene.add(p.root, victim.root);
       const t = run(set.attack(p, from, target, ['b', 'r', 'q'].includes(kind), st, victim), (dt) => set.tick?.(dt));
       expect(t, kind).toBeLessThan(5);
-      expect(st.heard.length, kind).toBeGreaterThan(0);
+      expect(st.heard, kind).toContain(`attack-${NAME[kind]}`);
+      expect(st.looping.size, kind).toBe(0);
       expect(p.root.visible).toBe(true);
     }
   });
 
   it('gives every warrior its own death and leaves nothing behind once the dust settles', () => {
-    const deaths: Partial<Record<Kind, SoundName>> = { q: 'scream', n: 'neigh', r: 'shatter', b: 'snap' };
     for (const kind of KINDS.filter((k) => k !== 'k')) {
       const st = stage();
       const p = set.build(kind, 'w');
       st.scene.add(p.root);
       expect(run(set.die(p, st), (dt) => set.tick?.(dt)), kind).toBeLessThan(6);
       expect(p.root.visible, kind).toBe(false);
-      if (deaths[kind]) expect(st.heard, kind).toContain(deaths[kind]);
+      expect(st.heard, kind).toContain(`defeat-${NAME[kind]}`);
       for (let i = 0; i < 600 && effects(st); i++) set.tick?.(1 / 60);
       expect(effects(st), kind).toBe(0);
     }
@@ -164,10 +210,10 @@ describe('Warriors piece set', () => {
     const sword = king.parts.greatsword;
     const crown = king.parts.crown;
     expect(run(set.react!(king, 'fear', st))).toBeLessThan(3);
-    expect(st.heard).toContain('gasp');
+    expect(st.heard).toContain('check');
     expect(run(set.react!(king, 'calm', st))).toBeLessThan(3);
     expect(run(set.react!(king, 'yield', st), (dt) => set.tick?.(dt))).toBeLessThan(5);
-    expect(st.heard).toContain('crown');
+    expect(st.heard).toContain('checkmate');
     // He lets go of his sword and his crown falls off: neither is on him any more.
     const onKing = (o: Object3D) => {
       for (let x: Object3D | null = o; x; x = x.parent) if (x === king.root) return true;

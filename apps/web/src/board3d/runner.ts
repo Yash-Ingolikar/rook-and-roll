@@ -87,8 +87,9 @@ export class SceneRunner {
     private readonly group: Object3D,
     private set: PieceSet,
     sound: (name: SoundName) => void = () => {},
+    sample: Stage['sample'] = () => () => {},
   ) {
-    this.stage = { scene: group, sound: (n) => sound(n), quick: true };
+    this.stage = { scene: group, sound: (n) => sound(n), sample: (n, o) => sample(n, o), quick: true };
     this.set.prepare?.(this.stage);
   }
 

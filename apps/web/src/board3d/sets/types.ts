@@ -36,6 +36,11 @@ export interface Stage {
   scene: Object3D;
   /** Play a sound now (respects the player's sound setting). */
   sound(name: SoundName): void;
+  /**
+   * Play one of the set's recorded sounds (see `PieceSet.sounds`), once or on a loop. Returns a
+   * function that stops it. Does nothing while sound is off or the file has not loaded yet.
+   */
+  sample(name: string, options?: { loop?: boolean; volume?: number }): () => void;
   /** Quick captures (the default): deaths play their short version. Off with Cinematic captures. */
   quick?: boolean;
 }
@@ -43,6 +48,8 @@ export interface Stage {
 export interface PieceSet {
   id: string;
   name: string;
+  /** The set's recorded sounds for `Stage.sample`: name → file URL. Loaded in the background. */
+  sounds?(): Record<string, string>;
   /** Download what the set needs (model files). Resolves when `build` can be called. */
   load?(options?: { lite?: boolean }): Promise<void>;
   build(kind: Kind, color: Color): PieceModel;
