@@ -1,19 +1,19 @@
 /**
- * Sound effects, made in the browser with the Web Audio API. Nothing is downloaded and there are no
- * audio files to license. Sounds only play when the player has sound turned on in Settings.
+ * Sound effects, made in the browser with the Web Audio API: nothing is downloaded for these.
+ * (3D Chess also plays recorded clips, see `samples.ts`.) Sounds only play when the player has
+ * sound turned on in Settings.
  */
 import { useEffect, useRef } from 'react';
 import type { Board, ChessMove, VariantStatus } from '@rook-and-roll/engine';
 import { useSettings } from '../settings';
 import type { HistoryEntry } from './controller';
 
-export type SoundName = 'move' | 'capture' | 'check' | 'evolve' | 'end' | 'card' | 'reverse' | 'claim' | 'start' | 'clang' | 'twang' | 'boom'
-  | 'whoosh' | 'splash' | 'blast' | 'snap' | 'scream' | 'neigh' | 'shatter' | 'gasp' | 'crown';
+export type SoundName = 'move' | 'capture' | 'check' | 'evolve' | 'end' | 'card' | 'reverse' | 'claim' | 'start' | 'clang' | 'twang' | 'boom';
 
 let ctx: AudioContext | null = null;
 
 /** Browsers only allow audio after a tap or click; every sound here follows one. */
-function audio(): AudioContext | null {
+export function audioContext(): AudioContext | null {
   if (typeof window === 'undefined' || !('AudioContext' in window)) return null;
   ctx ??= new AudioContext();
   if (ctx.state === 'suspended') void ctx.resume();
@@ -91,7 +91,7 @@ const RECIPES: Record<SoundName, (a: AudioContext, t: number) => void> = {
     tone(a, t + 0.02, 1175, 0.14, 0.1, 'triangle');
     tone(a, t + 0.08, 1568, 0.22, 0.1, 'triangle');
   },
-  // 3D Chess fights. Swords meet: a bright metallic ring.
+  // 3D Chess fights with animations off. Swords meet: a bright metallic ring.
   clang: (a, t) => {
     noise(a, t, 0.05, 'highpass', 3500, 0.7);
     tone(a, t, 1860, 0.25, 0.08, 'triangle');
@@ -107,70 +107,6 @@ const RECIPES: Record<SoundName, (a: AudioContext, t: number) => void> = {
     tone(a, t, 70, 0.4, 0.5);
     noise(a, t, 0.45, 'lowpass', 500, 1, 120);
   },
-  // A thrown thing flies past.
-  whoosh: (a, t) => noise(a, t, 0.25, 'bandpass', 600, 0.5, 1800),
-  // A potion bottle breaks: glass tinkle and a soft fizz.
-  splash: (a, t) => {
-    noise(a, t, 0.08, 'highpass', 4200, 0.6);
-    [2637, 3136, 3520].forEach((f, i) => tone(a, t + i * 0.03, f, 0.12, 0.04, 'triangle'));
-    noise(a, t + 0.05, 0.5, 'bandpass', 2000, 0.25, 6000);
-  },
-  // A fireball lands: a crackling burst.
-  blast: (a, t) => {
-    tone(a, t, 55, 0.5, 0.45);
-    noise(a, t, 0.6, 'lowpass', 1400, 1, 90);
-    noise(a, t + 0.05, 0.3, 'highpass', 2500, 0.3);
-  },
-  // Wood cracks: the archer's bow breaks.
-  snap: (a, t) => {
-    noise(a, t, 0.04, 'bandpass', 2600, 1);
-    noise(a, t + 0.03, 0.08, 'bandpass', 900, 0.6);
-  },
-  // A high falling cry, kept short and not frightening: the queen turns to dust.
-  scream: (a, t) => {
-    const o = a.createOscillator();
-    o.type = 'sawtooth';
-    o.frequency.setValueAtTime(1100, t);
-    o.frequency.exponentialRampToValueAtTime(420, t + 0.7);
-    const f = a.createBiquadFilter();
-    f.type = 'bandpass';
-    f.frequency.value = 1400;
-    const g = a.createGain();
-    g.gain.setValueAtTime(0, t);
-    g.gain.linearRampToValueAtTime(0.08, t + 0.05);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.75);
-    o.connect(f).connect(g).connect(a.destination);
-    o.start(t);
-    o.stop(t + 0.8);
-  },
-  // The horse whinnies and bolts.
-  neigh: (a, t) => {
-    const o = a.createOscillator();
-    o.type = 'sawtooth';
-    o.frequency.setValueAtTime(700, t);
-    for (let i = 1; i <= 8; i++) o.frequency.linearRampToValueAtTime(i % 2 ? 900 - i * 40 : 620 - i * 30, t + i * 0.06);
-    const f = a.createBiquadFilter();
-    f.type = 'bandpass';
-    f.frequency.value = 1200;
-    const g = a.createGain();
-    g.gain.setValueAtTime(0, t);
-    g.gain.linearRampToValueAtTime(0.07, t + 0.04);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.55);
-    o.connect(f).connect(g).connect(a.destination);
-    o.start(t);
-    o.stop(t + 0.6);
-  },
-  // The cannon breaks apart: a crash and rattling pieces.
-  shatter: (a, t) => {
-    noise(a, t, 0.35, 'lowpass', 2500, 1, 200);
-    [0.08, 0.17, 0.24, 0.33].forEach((d, i) => noise(a, t + d, 0.05, 'bandpass', 1800 - i * 250, 0.4));
-  },
-  // A sharp breath in: the king sees the danger.
-  gasp: (a, t) => noise(a, t, 0.22, 'bandpass', 1500, 0.35, 2600),
-  // The crown drops and rolls: a bright ting and small bounces.
-  crown: (a, t) => {
-    [0, 0.18, 0.31, 0.4].forEach((d, i) => tone(a, t + d, 2350 - i * 60, 0.25 - i * 0.04, 0.09 - i * 0.018, 'triangle'));
-  },
 };
 
 /** Seconds from the previous sound to this one, when not the usual 0.2: a claim follows the move closely. */
@@ -179,7 +115,7 @@ const GAP: Partial<Record<SoundName, number>> = { claim: 0.07 };
 /** Plays sounds one after another, if sound is on. */
 export function playSounds(names: SoundName[]) {
   if (!useSettings.getState().sound || names.length === 0) return;
-  const a = audio();
+  const a = audioContext();
   if (!a) return;
   let at = a.currentTime + 0.01;
   names.forEach((n, i) => {
@@ -197,6 +133,8 @@ export function useGameSounds<State, Move>(
   history: HistoryEntry<State, Move>[],
   status: VariantStatus,
   pick: (before: State, after: State, move: Move) => SoundName[],
+  /** Whether this ending plays the end chord (3D Chess leaves checkmate to the King's own scene). */
+  endChord: (status: VariantStatus) => boolean = () => true,
 ) {
   const length = useRef(history.length);
   const statusKind = useRef(status.kind);
@@ -212,7 +150,7 @@ export function useGameSounds<State, Move>(
       const made = pick(history[history.length - 2].state, entry.state, entry.move as Move);
       sounds.push(...(ended ? made.filter((n) => n !== 'check') : made));
     }
-    if (ended) sounds.push('end');
+    if (ended && endChord(status)) sounds.push('end');
     playSounds(sounds);
     // `pick` is a plain function from the page; only new history entries and status changes matter.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -233,15 +171,13 @@ export function chessMoveSounds(before: Board, after: Board, move: ChessMove, ch
 }
 
 /**
- * 3D Chess. With animations on, the fight scene plays its own sounds (swords, bow, cannon, the
- * victim's fall), so a capture adds nothing here and a plain move still tocks. With animations off
- * a capture sounds like its fight in one go: bow for archers, cannon for cannons, swords for the rest.
+ * 3D Chess. With animations on, the scene plays its own recorded sounds (footsteps, the blow, the
+ * victim's cry, the King's alarm in check), so a move adds nothing here. With animations off a
+ * capture sounds like its fight in one go: bow for archers, cannon for cannons, swords for the rest.
  */
 export function chess3dMoveSounds(before: Board, after: Board, move: ChessMove, check: boolean, animated = false): SoundName[] {
   const sounds = chessMoveSounds(before, after, move, check);
-  if (move.captured) {
-    if (animated) sounds.shift();
-    else sounds[0] = move.piece === 'b' ? 'twang' : move.piece === 'r' ? 'boom' : 'clang';
-  }
+  if (animated) return [];
+  if (move.captured) sounds[0] = move.piece === 'b' ? 'twang' : move.piece === 'r' ? 'boom' : 'clang';
   return sounds;
 }

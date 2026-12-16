@@ -13,6 +13,7 @@ import type { BoardProps } from '../components/Board';
 import { FailSafe } from '../components/FailSafe';
 import { useSceneGate } from '../game/sceneGate';
 import { playSounds } from '../game/sounds';
+import { loadSamples, playSample, stopSamples } from '../game/samples';
 import { useSettings, type BoardTheme } from '../settings';
 import { buildBattlefield } from './battlefield';
 import { CameraRig, PORTRAIT_VIEW, startPosition, WIDE_VIEW, type StartView } from './CameraRig';
@@ -172,11 +173,14 @@ function Scene(props: Board3DProps & { set: PieceSet; quality: Quality; view: St
   const { invalidate, scene, gl, camera } = useThree();
   const pieces = useMemo(() => new Group(), []);
   // One runner for the board's life; a new piece set rebuilds its models in place.
-  const [runner] = useState(() => new SceneRunner(pieces, pieceSet, (n) => playSounds([n])));
+  const [runner] = useState(() => new SceneRunner(pieces, pieceSet, (n) => playSounds([n]), playSample));
   useEffect(() => {
     runner.useSet(pieceSet);
     invalidate();
+    // The set's recorded sounds (footsteps, blows, cries) load in the background.
+    void loadSamples(pieceSet.sounds?.() ?? {});
   }, [runner, pieceSet, invalidate]);
+  useEffect(() => () => stopSamples(), []);
   runner.cinematic = cinematic;
   const setBusy = useSceneGate((s) => s.setBusy);
   const busy = useSceneGate((s) => s.busy);

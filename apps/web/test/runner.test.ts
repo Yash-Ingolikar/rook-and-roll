@@ -72,6 +72,23 @@ describe('3D scene runner', () => {
     s = next.state;
   });
 
+  it('walks to footsteps and silences them when an undo cuts the walk short', () => {
+    const looping = new Set<string>();
+    const r = new SceneRunner(new Group(), PIECE_SETS.warriors, () => {}, (n, o) => {
+      if (!o?.loop) return () => {};
+      looping.add(n);
+      return () => looping.delete(n);
+    });
+    const s = fromFen(START_FEN);
+    r.show(s, null, true);
+    const { move, state } = play(s, 'e2', 'e4');
+    r.show(state, move, true);
+    for (let i = 0; i < 10; i++) r.tick(1 / 60, false);
+    expect(looping.has('walk-pawn')).toBe(true);
+    r.show(s, null, true);
+    expect(looping.size).toBe(0);
+  });
+
   it('snaps straight back on undo in the middle of a capture', () => {
     const { group, r } = setup();
     const s = fromFen('4k3/8/8/4p3/8/2B5/8/4K3 w - - 0 1');
@@ -169,13 +186,16 @@ describe('3D scene runner', () => {
   it('frightens the King when a move gives check, and gives him back his sword and crown on undo after mate', () => {
     const sounds: string[] = [];
     const group = new Group();
-    const r = new SceneRunner(group, PIECE_SETS.warriors, (n) => sounds.push(n));
+    const r = new SceneRunner(group, PIECE_SETS.warriors, (n) => sounds.push(n), (n) => {
+      sounds.push(n);
+      return () => {};
+    });
     const s0 = fromFen('rnbqkbnr/pppp1ppp/8/4p3/6P1/5P2/PPPPP2P/RNBQKBNR b KQkq - 0 2');
     r.show(s0, null, true);
     const mate = play(s0, 'd8', 'h4');
     r.show(mate.state, mate.move, true);
     settle(r);
-    expect(sounds).toContain('crown');
+    expect(sounds).toContain('checkmate');
     const king = r.models.get(s0.board[sq('e1')]!.id)!;
     r.show(s0, null, true);
     let on = false;

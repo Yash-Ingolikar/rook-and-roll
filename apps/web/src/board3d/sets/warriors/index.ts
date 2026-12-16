@@ -20,6 +20,35 @@ const templates: Record<string, Template> = {};
 let loading: { lite: boolean; done: Promise<void> } | null = null;
 const fx = new Effects();
 
+/** Each warrior's name in the sound files. */
+const NAME: Record<Kind, string> = { p: 'pawn', k: 'king', q: 'queen', b: 'archer', n: 'knight', r: 'rook' };
+
+/**
+ * Recorded sounds, served from `public/sets/warriors/sounds/` (free CC0/CC-BY clips from
+ * OpenGameArt, credited in CREDITS.md; rebuilt by tools/sounds/). Footsteps loop while a piece
+ * travels; the others play once.
+ */
+export const SOUND_NAMES = [
+  ...(['p', 'k', 'q', 'b', 'n', 'r'] as Kind[]).flatMap((k) => [`walk-${NAME[k]}`, `attack-${NAME[k]}`]),
+  ...(['p', 'q', 'b', 'n', 'r'] as Kind[]).map((k) => `defeat-${NAME[k]}`),
+  'check',
+  'checkmate',
+];
+
+/** Footstep loops still running (stopped when the board is reset). */
+const loops = new Set<() => void>();
+
+/** Loop a piece's footsteps; returns the stop function. */
+function footsteps(stage: Stage, a: Actor): () => void {
+  const stop = stage.sample(`walk-${NAME[a.kind]}`, { loop: true, volume: 0.45 });
+  const end = () => {
+    loops.delete(end);
+    stop();
+  };
+  loops.add(end);
+  return end;
+}
+
 /** Model files, served from `public/sets/warriors/`. */
 async function loadAll(lite: boolean): Promise<void> {
   const [{ GLTFLoader }, { MeshoptDecoder }] = await Promise.all([
@@ -84,11 +113,12 @@ const GAIT = { walk: 0.75, run: 1.9, gallop: 2.6, horse_walk: 1.0 };
  * Travel from the piece's current spot to `to`, playing a walk or run that matches the distance.
  * Cannons roll on their wheels. Ends facing the way it went.
  */
-function travel(a: Actor, to: Vector3, o: { run?: boolean; leap?: boolean } = {}): Anim {
+function travel(a: Actor, to: Vector3, stage: Stage, o: { run?: boolean; leap?: boolean } = {}): Anim {
   const root = a.root;
   let start = new Vector3();
   let dist = 0;
   let seconds = 0;
+  let quiet = () => {};
   return sequence(
     () =>
       instant(() => {
@@ -98,6 +128,7 @@ function travel(a: Actor, to: Vector3, o: { run?: boolean; leap?: boolean } = {}
       }),
     () => {
       if (dist < 1e-3) return instant(() => {});
+      quiet = footsteps(stage, a);
       const run = o.run ?? dist > 1.6;
       seconds = Math.min(2.2, Math.max(0.55, 0.35 + dist * (run ? 0.22 : 0.42)));
       const speed = dist / seconds;
@@ -122,6 +153,7 @@ function travel(a: Actor, to: Vector3, o: { run?: boolean; leap?: boolean } = {}
     },
     () =>
       instant(() => {
+        quiet();
         root.position.copy(to);
         if (a.kind === 'n') a.horse?.play('idle', { loop: true, fade: 0.3 });
         else if (a.kind !== 'r') a.rig?.play(a.mood === 'fear' ? 'fear' : 'idle', { loop: true, fade: 0.25 });
@@ -152,7 +184,7 @@ const settle = (a: Actor) =>
 /** Stop this far (in squares) from a melee target. */
 const REACH: Partial<Record<Kind, number>> = { p: 0.7, k: 0.95, n: 1.05, q: 1.7 };
 
-function approach(a: Actor, target: Vector3, reach: number, run: boolean): Anim {
+function approach(a: Actor, target: Vector3, reach: number, run: boolean, stage: Stage): Anim {
   let stop = new Vector3();
   return sequence(
     () =>
@@ -162,7 +194,7 @@ function approach(a: Actor, target: Vector3, reach: number, run: boolean): Anim 
         const d = dir.length();
         stop = d > reach ? flat(from).add(dir.setLength(d - reach)) : flat(from);
       }),
-    () => (flat(a.root.position).distanceTo(stop) > 0.05 ? travel(a, stop, { run }) : instant(() => face(a.root, a.root.position, target))),
+    () => (flat(a.root.position).distanceTo(stop) > 0.05 ? travel(a, stop, stage, { run }) : instant(() => face(a.root, a.root.position, target))),
     () => instant(() => face(a.root, a.root.position, target)),
   );
 }
@@ -174,21 +206,24 @@ function attack(piece: PieceModel, _from: Vector3, target: Vector3, _ranged: boo
     case 'p':
       // Charges in fearlessly and cuts.
       return sequence(
-        () => approach(a, target, REACH.p!, true),
+        () => approach(a, target, REACH.p!, true, stage),
+        () => instant(() => stage.sample('attack-pawn')),
         () => strike(a, 'attack', { speed: 1.35, at: 0.42 }),
-        () => instant(() => clang(stage, chest)),
+        () => instant(() => sparks(stage, chest)),
       );
     case 'k':
       return sequence(
-        () => approach(a, target, REACH.k!, false),
+        () => approach(a, target, REACH.k!, false, stage),
+        () => instant(() => stage.sample('attack-king')),
         () => strike(a, 'attack', { speed: 1.5, at: 0.3 }),
-        () => instant(() => clang(stage, chest)),
+        () => instant(() => sparks(stage, chest)),
       );
     case 'n':
       return sequence(
-        () => approach(a, target, REACH.n!, true),
+        () => approach(a, target, REACH.n!, true, stage),
+        () => instant(() => stage.sample('attack-knight')),
         () => parallel(strike(a, 'ride_attack', { speed: 1.2, at: 0.62 }), strike(a, 'idle', { rig: 'horse', at: 0 })),
-        () => instant(() => clang(stage, chest)),
+        () => instant(() => sparks(stage, chest)),
       );
     case 'q':
       return queenThrow(a, target, stage);
@@ -199,8 +234,8 @@ function attack(piece: PieceModel, _from: Vector3, target: Vector3, _ranged: boo
   }
 }
 
-function clang(stage: Stage, at: Vector3): void {
-  stage.sound('clang');
+/** Steel meets steel (the sound is in the attacker's clip). */
+function sparks(stage: Stage, at: Vector3): void {
   fx.puff(stage.scene, 'spark', at, { n: 8, speed: 1.6, size: 0.12, life: 0.25, up: 0.6, grow: 0.5 });
 }
 
@@ -210,12 +245,12 @@ function queenThrow(a: Actor, target: Vector3, stage: Stage): Anim {
   let landed = false;
   const potion = () => [a.parts.potion, a.parts.potion_liquid].filter(Boolean);
   return sequence(
-    () => approach(a, target, REACH.q!, false),
+    () => approach(a, target, REACH.q!, false, stage),
     () => instant(() => (length = a.rig?.play('attack', { speed: 1.4, fade: 0.15 }) ?? 0)),
     () => wait(length * 0.5),
     () =>
       instant(() => {
-        stage.sound('whoosh');
+        stage.sample('attack-queen');
         const from = a.worldOf('potion', a.root.position.clone().setY(0.8));
         for (const p of potion()) p.visible = false;
         const flask = new Mesh((a.parts.potion as Mesh).geometry, (a.parts.potion as Mesh).material);
@@ -228,7 +263,6 @@ function queenThrow(a: Actor, target: Vector3, stage: Stage): Anim {
           trail: 'potion',
           hit: (at) => {
             landed = true;
-            stage.sound('splash');
             fx.puff(stage.scene, 'potion', at, { n: 26, speed: 1.6, size: 0.3, life: 0.6, up: 0.8 });
             fx.puff(stage.scene, 'smoke', at, { n: 8, speed: 0.6, size: 0.35, life: 1.2, up: 0.4 });
             fx.flash(stage.scene, at, 0x60ff80, 5);
@@ -254,12 +288,12 @@ function archerShot(a: Actor, target: Vector3, stage: Stage): Anim {
       instant(() => {
         length = a.rig?.play('shoot', { fade: 0.15 }) ?? 0;
         a.drawing = true;
+        stage.sample('attack-archer');
       }),
     () => wait(length * (1.0 / 1.8)),
     () =>
       instant(() => {
         a.drawing = false;
-        stage.sound('twang');
         const arrow = templates.arrow?.scene.clone() ?? new Group();
         arrow.scale.setScalar(0.48);
         const from = a.worldOf('hand_l', a.root.position.clone().setY(0.75));
@@ -290,7 +324,7 @@ function cannonShot(a: Actor, target: Vector3, stage: Stage): Anim {
     () =>
       instant(() => {
         home = root.position.clone();
-        stage.sound('boom');
+        stage.sample('attack-rook');
         const muzzle = a.worldOf('barrel', root.position.clone().setY(0.4));
         const fwd = new Vector3(Math.sin(root.rotation.y), 0, Math.cos(root.rotation.y));
         muzzle.addScaledVector(fwd, 0.45).setY(0.4);
@@ -305,7 +339,6 @@ function cannonShot(a: Actor, target: Vector3, stage: Stage): Anim {
           trail: 'fire',
           hit: (at) => {
             landed = true;
-            stage.sound('blast');
             fx.puff(stage.scene, 'fire', at, { n: 28, speed: 2.1, size: 0.45, life: 0.5 });
             fx.puff(stage.scene, 'smoke', at, { n: 14, speed: 1, size: 0.45, life: 1.8 });
             fx.flash(stage.scene, at, 0xff8a30, 8, 0.5);
@@ -360,11 +393,13 @@ function die(piece: PieceModel, stage: Stage): Anim {
       // Dies with pride: a last salute (in cinematic captures), then falls.
       return stage.quick
         ? sequence(
+            () => instant(() => stage.sample('defeat-pawn')),
             () => strike(a, 'hit', { at: 0.45 }),
             () => strike(a, 'death', { at: 0.8 }),
             () => sinkAway(a, stage, 0.05, 0.5),
           )
         : sequence(
+            () => instant(() => stage.sample('defeat-pawn')),
             () => strike(a, 'hit', { at: 0.6 }),
             () => strike(a, 'salute', { at: 0.35, speed: 1.4 }),
             () => strike(a, 'death', { at: 1 }),
@@ -390,7 +425,7 @@ function archerSurrender(a: Actor, stage: Stage): Anim {
     () => strike(a, 'hit', { at: 0.5 }),
     () =>
       instant(() => {
-        stage.sound('snap');
+        stage.sample('defeat-archer');
         const halves = [a.parts.bow_top, a.parts.bow_bottom, a.parts.bow_grip].filter(Boolean);
         a.root.updateMatrixWorld(true);
         const loose: Object3D[] = [];
@@ -413,7 +448,7 @@ function queenDust(a: Actor, stage: Stage): Anim {
   return sequence(
     () =>
       instant(() => {
-        stage.sound('scream');
+        stage.sample('defeat-queen');
         a.rig?.play('death', { speed: 1.1, fade: 0.1 });
       }),
     () => wait(stage.quick ? 0.55 : 0.9),
@@ -432,7 +467,7 @@ function knightThrown(a: Actor, stage: Stage): Anim {
   return sequence(
     () =>
       instant(() => {
-        stage.sound('neigh');
+        stage.sample('defeat-knight');
         a.horse?.play('rear', { fade: 0.15 });
         if (rider) {
           a.root.updateMatrixWorld(true);
@@ -490,7 +525,7 @@ function cannonShatter(a: Actor, stage: Stage): Anim {
   return sequence(
     () =>
       instant(() => {
-        stage.sound('shatter');
+        stage.sample('defeat-rook');
         const center = a.root.position.clone().setY(0.2);
         fx.puff(stage.scene, 'fire', center.clone().setY(0.35), { n: 18, speed: 1.6, size: 0.4, life: 0.4 });
         fx.puff(stage.scene, 'smoke', center.clone().setY(0.35), { n: 14, speed: 1, size: 0.45, life: 2 });
@@ -533,7 +568,7 @@ function react(piece: PieceModel, mood: Mood, stage: Stage): Anim {
     return sequence(
       () =>
         instant(() => {
-          stage.sound('gasp');
+          stage.sample('check');
           a.rig?.play('fear', { loop: true, fade: 0.2 });
         }),
       () => wait(0.6),
@@ -541,11 +576,14 @@ function react(piece: PieceModel, mood: Mood, stage: Stage): Anim {
   }
   if (mood === 'calm') return instant(() => a.rig?.play('idle', { loop: true, fade: 0.4 }));
   return sequence(
-    () => instant(() => a.rig?.play('yield', { fade: 0.25 })),
+    () =>
+      instant(() => {
+        stage.sample('checkmate');
+        a.rig?.play('yield', { fade: 0.25 });
+      }),
     () => wait(0.9),
     () =>
       instant(() => {
-        stage.sound('crown');
         a.root.updateMatrixWorld(true);
         remember(a);
         const sword = a.parts.greatsword;
@@ -631,14 +669,18 @@ export const warriors: PieceSet = {
     return loading.done;
   },
   build: (kind: Kind, color: Color) => new Actor(kind, color, templates),
-  move: (piece, _from, to, leap) => sequence(() => travel(actor(piece), to, { leap: leap && piece.kind === 'n' }), () => turnHome(piece.root)),
+  move: (piece, _from, to, leap, stage) => sequence(() => travel(actor(piece), to, stage, { leap: leap && piece.kind === 'n' }), () => turnHome(piece.root)),
   attack,
   die,
   promote,
   react,
   pose,
   tick: (dt) => fx.tick(dt),
-  reset: () => fx.clear(),
+  reset: () => {
+    fx.clear();
+    for (const stop of [...loops]) stop();
+  },
+  sounds: () => Object.fromEntries(SOUND_NAMES.map((n) => [n, `${import.meta.env.BASE_URL ?? '/'}sets/warriors/sounds/${n}.mp3`])),
   prepare: (stage) => fx.prepare(stage.scene),
   samples: () => fx.samples(),
 };
