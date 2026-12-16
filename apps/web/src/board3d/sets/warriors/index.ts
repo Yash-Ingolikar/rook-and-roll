@@ -16,18 +16,19 @@ import { Effects } from './fx';
 import { easeInOut, easeOut, instant, parallel, sequence, tween } from './tween';
 
 const templates: Record<string, Template> = {};
-let loading: Promise<void> | null = null;
+/** Which copy of the models is loaded (or loading): full detail, or the lighter one for phones. */
+let loading: { lite: boolean; done: Promise<void> } | null = null;
 const fx = new Effects();
 
 /** Model files, served from `public/sets/warriors/`. */
-async function loadAll(): Promise<void> {
+async function loadAll(lite: boolean): Promise<void> {
   const [{ GLTFLoader }, { MeshoptDecoder }] = await Promise.all([
     import('three/examples/jsm/loaders/GLTFLoader.js'),
     import('three/examples/jsm/libs/meshopt_decoder.module.js'),
   ]);
   const loader = new GLTFLoader();
   loader.setMeshoptDecoder(MeshoptDecoder);
-  const base = `${import.meta.env.BASE_URL ?? '/'}sets/warriors/`;
+  const base = `${import.meta.env.BASE_URL ?? '/'}sets/warriors/${lite ? 'lite/' : ''}`;
   const names = MODEL_FILES;
   await Promise.all(
     names.map(async (n) => installModel(n, await loader.loadAsync(`${base}${n}.glb`))),
@@ -619,7 +620,16 @@ function pose(piece: PieceModel, mood: Mood): void {
 export const warriors: PieceSet = {
   id: 'warriors',
   name: 'Warriors',
-  load: () => (loading ??= loadAll().catch((e) => ((loading = null), Promise.reject(e)))),
+  load: ({ lite = false } = {}) => {
+    if (loading?.lite !== lite) {
+      const done = loadAll(lite).catch((e) => {
+        if (loading?.done === done) loading = null;
+        return Promise.reject(e);
+      });
+      loading = { lite, done };
+    }
+    return loading.done;
+  },
   build: (kind: Kind, color: Color) => new Actor(kind, color, templates),
   move: (piece, _from, to, leap) => sequence(() => travel(actor(piece), to, { leap: leap && piece.kind === 'n' }), () => turnHome(piece.root)),
   attack,

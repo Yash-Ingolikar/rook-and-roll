@@ -17,8 +17,16 @@ const MAX_POLAR = (75 * Math.PI) / 180;
 /** Behind White = looking from +z (azimuth 0); behind Black = from -z (azimuth π). */
 export const sideAzimuth = (side: Color) => (side === 'w' ? 0 : Math.PI);
 
-export function startPosition(side: Color): [number, number, number] {
-  const v = new Vector3().setFromSpherical(new Spherical(START_DISTANCE, START_POLAR, sideAzimuth(side)));
+/** The start view: angle down from straight above, and distance. Phones in portrait look more from above. */
+export interface StartView {
+  polar: number;
+  distance: number;
+}
+export const WIDE_VIEW: StartView = { polar: START_POLAR, distance: START_DISTANCE };
+export const PORTRAIT_VIEW: StartView = { polar: (36 * Math.PI) / 180, distance: 13.8 };
+
+export function startPosition(side: Color, view: StartView = WIDE_VIEW): [number, number, number] {
+  const v = new Vector3().setFromSpherical(new Spherical(view.distance, view.polar, sideAzimuth(side)));
   return [v.x, v.y, v.z];
 }
 
@@ -31,8 +39,11 @@ export function CameraRig({
   resetKey,
   onUserMove,
   focus,
+  view = WIDE_VIEW,
 }: {
   side: Color;
+  /** Where Reset view goes back to. */
+  view?: StartView;
   resetKey: number;
   onUserMove(): void;
   /** Cinematic captures: where the current fight is, or null to look at the whole board. */
@@ -89,7 +100,7 @@ export function CameraRig({
       first.current = false;
       return;
     }
-    goal.current = { azimuth: sideAzimuth(side), polar: START_POLAR, distance: START_DISTANCE };
+    goal.current = { azimuth: sideAzimuth(side), polar: view.polar, distance: view.distance };
     controls.target.copy(ORIGIN);
     before.current = null;
     invalidate();

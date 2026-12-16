@@ -44,7 +44,7 @@ export interface PieceSet {
   id: string;
   name: string;
   /** Download what the set needs (model files). Resolves when `build` can be called. */
-  load?(): Promise<void>;
+  load?(options?: { lite?: boolean }): Promise<void>;
   build(kind: Kind, color: Color): PieceModel;
   /** Walk (gallop, roll) from where the piece stands to `to`. Ends standing on `to`, facing the enemy. */
   move(piece: PieceModel, from: Vector3, to: Vector3, leap: boolean, stage: Stage): Anim;

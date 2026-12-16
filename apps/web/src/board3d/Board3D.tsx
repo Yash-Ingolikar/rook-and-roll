@@ -5,8 +5,9 @@
  * three.js and the piece models are only downloaded here.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
-import { CanvasTexture, Color as ThreeColor, Fog, Group, Plane, Raycaster, SRGBColorSpace, Vector2, Vector3 } from 'three';
+import { CanvasTexture, Color as ThreeColor, Fog, Group, PMREMGenerator, Plane, Raycaster, SRGBColorSpace, Vector2, Vector3 } from 'three';
 import type { Color } from '@rook-and-roll/engine';
 import type { BoardProps } from '../components/Board';
 import { FailSafe } from '../components/FailSafe';
@@ -14,7 +15,7 @@ import { useSceneGate } from '../game/sceneGate';
 import { playSounds } from '../game/sounds';
 import { useSettings, type BoardTheme } from '../settings';
 import { buildBattlefield } from './battlefield';
-import { CameraRig, startPosition } from './CameraRig';
+import { CameraRig, PORTRAIT_VIEW, startPosition, WIDE_VIEW, type StartView } from './CameraRig';
 import { isTap, worldToSquare } from './coords';
 import { Highlights } from './Highlights';
 import { resolveQuality, thisDevice, type Quality } from './quality';
@@ -61,47 +62,53 @@ export default function Board3D(props: Board3DProps) {
   const [initialSide] = useState(props.orientation);
   const [supported] = useState(webglAvailable);
   const pieceSet = PIECE_SETS[props.pieceSet ?? DEFAULT_SET] ?? PIECE_SETS[DEFAULT_SET];
-  const [loaded, setLoaded] = useState<PieceSet | null>(pieceSet.load ? null : pieceSet);
+  // Phones (Low quality) get the lighter copy of the models: fewer triangles, smaller textures.
+  const lite = quality.level === 'low';
+  const want = `${pieceSet.id}:${lite ? 'lite' : 'full'}`;
+  const [loaded, setLoaded] = useState<string | null>(pieceSet.load ? null : want);
   const { onWebGLError } = props;
   useEffect(() => {
     if (!supported) onWebGLError();
   }, [supported, onWebGLError]);
-  // The models are fetched once; a failed download falls back to the flat board.
+  // The models are fetched once per detail level; a failed download falls back to the flat board.
   useEffect(() => {
-    if (!supported || !pieceSet.load) return setLoaded(pieceSet);
+    if (!supported || !pieceSet.load) return setLoaded(want);
     let live = true;
-    pieceSet.load().then(
-      () => live && setLoaded(pieceSet),
+    pieceSet.load({ lite }).then(
+      () => live && setLoaded(want),
       () => live && onWebGLError(),
     );
     return () => {
       live = false;
     };
-  }, [supported, pieceSet, onWebGLError]);
+  }, [supported, pieceSet, lite, want, onWebGLError]);
   const box = useRef<HTMLDivElement>(null);
   const full = useFullscreen(box);
+  // Phones held upright: a square board box seen more from above, so the pieces come out bigger.
+  const [portrait] = useState(() => typeof window !== 'undefined' && !!window.matchMedia?.('(max-width: 640px) and (orientation: portrait)').matches);
+  const view = portrait ? PORTRAIT_VIEW : WIDE_VIEW;
   if (!supported) return null;
 
   return (
     <div
       ref={box}
-      className={`relative w-full touch-none select-none overflow-hidden bg-[#2a2420] ${full.on ? 'h-full' : 'aspect-[5/4] rounded-md shadow-lg'}`}
+      className={`relative w-full touch-none select-none overflow-hidden bg-[#2a2420] ${full.on ? 'h-full' : `${portrait ? 'aspect-square' : 'aspect-[5/4]'} rounded-md shadow-lg`}`}
       role="grid"
       aria-label="3D chess board"
     >
-      {loaded ? (
+      {loaded === want ? (
         <FailSafe onError={props.onWebGLError}>
         <Canvas
           key={quality.level}
           frameloop="demand"
           dpr={[1, quality.dpr]}
           shadows={quality.shadows}
-          camera={{ fov: 38, position: startPosition(initialSide), near: 0.3, far: 90 }}
+          camera={{ fov: 38, position: startPosition(initialSide, view), near: 0.3, far: 90 }}
           onCreated={({ gl }) => {
             gl.domElement.addEventListener('webglcontextlost', () => props.onWebGLError(), { once: true });
           }}
         >
-          <Scene {...props} set={loaded} quality={quality} />
+          <Scene {...props} set={pieceSet} quality={quality} view={view} />
         </Canvas>
         </FailSafe>
       ) : (
@@ -157,8 +164,8 @@ function webglAvailable(): boolean {
 /** Idle frames (breathing warriors, torch flicker) on High quality: about 30 a second. */
 const IDLE_FRAME = 1 / 30;
 
-function Scene(props: Board3DProps & { set: PieceSet; quality: Quality }) {
-  const { state, move, orientation, autoTurn, fast, resetKey, onSquareClick, set: pieceSet, quality } = props;
+function Scene(props: Board3DProps & { set: PieceSet; quality: Quality; view: StartView }) {
+  const { state, move, orientation, autoTurn, fast, resetKey, onSquareClick, set: pieceSet, quality, view } = props;
   const animations = useSettings((s) => s.animations);
   const cinematic = useSettings((s) => s.cinematic);
   const time = useSettings((s) => s.scene3d);
@@ -186,6 +193,23 @@ function Scene(props: Board3DProps & { set: PieceSet; quality: Quality }) {
   }, [scene, field, time]);
   useEffect(() => () => field.dispose(), [field]);
   const sun = LIGHTS[time];
+
+  // Something for polished armour, crowns and the cannon's bronze to reflect: without it metal
+  // renders almost black and the two armies look alike. Made once from a simple lit room.
+  useEffect(() => {
+    const pmrem = new PMREMGenerator(gl);
+    const room = new RoomEnvironment();
+    const env = pmrem.fromScene(room, 0.04).texture;
+    scene.environment = env;
+    scene.environmentIntensity = time === 'day' ? 0.9 : 0.6;
+    room.dispose();
+    pmrem.dispose();
+    invalidate();
+    return () => {
+      scene.environment = null;
+      env.dispose();
+    };
+  }, [gl, scene, time, invalidate]);
 
   // Feed every new state to the runner; it animates or jumps as needed.
   useEffect(() => {
@@ -266,7 +290,7 @@ function Scene(props: Board3DProps & { set: PieceSet; quality: Quality }) {
       <Coordinates />
       <Highlights {...props} theme={WAR_THEME} />
       <primitive object={pieces} />
-      <CameraRig side={side} resetKey={resetKey} onUserMove={() => (dragged.current = true)} focus={focus} />
+      <CameraRig side={side} resetKey={resetKey} onUserMove={() => (dragged.current = true)} focus={focus} view={view} />
     </>
   );
 }

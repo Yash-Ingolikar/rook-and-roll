@@ -62,7 +62,7 @@ export const chess3d: Variant<Chess3DState, Chess3DMove> = {
   meta: {
     id: 'chess3d',
     name: '3D Chess',
-    tagline: 'Normal chess, fought by toy warriors. Every capture is a battle.',
+    tagline: 'Normal chess, fought by armoured warriors on a castle battlefield. Every capture is a battle.',
     description:
       'The rules are plain chess. The pieces are 3D warriors: swordsmen, archers, cannons, horsemen, a queen and a king, ' +
       'and every capture plays out as a little fight.',

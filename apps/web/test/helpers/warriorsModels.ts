@@ -41,19 +41,25 @@ export function withoutTextures(glb: Buffer): ArrayBuffer {
   return out.buffer.slice(out.byteOffset, out.byteOffset + out.byteLength);
 }
 
-let ready: Promise<void> | null = null;
+const ready = new Map<string, Promise<void>>();
 
-/** Puts every model into the Warriors set once per test file. */
-export function loadWarriors(): Promise<void> {
-  return (ready ??= (async () => {
+/** Puts every model into the Warriors set (the phone-friendly "lite" copies if asked). */
+export function loadWarriors(lite = false): Promise<void> {
+  const key = lite ? 'lite' : 'full';
+  if (!ready.has(key)) ready.set(key, load(lite));
+  return ready.get(key)!;
+}
+
+async function load(lite: boolean): Promise<void> {
+  {
     const loader = new GLTFLoader();
     loader.setMeshoptDecoder(MeshoptDecoder);
     await Promise.all(
       MODEL_FILES.map(async (name) => {
-        const data = withoutTextures(readFileSync(`${DIR}${name}.glb`));
+        const data = withoutTextures(readFileSync(`${DIR}${lite ? 'lite/' : ''}${name}.glb`));
         const gltf = await new Promise<GLTF>((resolve, reject) => loader.parse(data, '', resolve, reject));
         installModel(name, gltf);
       }),
     );
-  })());
+  }
 }

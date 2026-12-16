@@ -16,7 +16,7 @@ piece models.
 | `runner.ts` | Keeps the pieces in step with the game. Plays a new state as an animation when it is the old state plus one move, otherwise jumps straight to it (undo, new game, reconnect). Adds the Kings' reactions: fear in check, yielding at checkmate, calm again after. |
 | `plan.ts` | Turns one chess move into animation steps: move, attack (melee or ranged), die, promote, react. |
 | `queue.ts` | Plays plans in order; triple speed when behind, double in 1+0 games; captures a little faster unless Cinematic captures is on. |
-| `quality.ts` | Low (phones: no shadows, fewer pixels) or High; "auto" picks from the device. |
+| `quality.ts` | Low (phones: no shadows, fewer pixels, the lighter `lite/` models) or High; "auto" picks from the device. |
 | `sets/` | The piece sets. |
 
 The game state is always the truth. Moves and clocks never wait for animations, with one exception:
@@ -41,7 +41,7 @@ in Node (`apps/web/test/`).
 3. Copy `test/warriors.test.ts` for the new set: every piece builds, sizes, the triangle budget and
    that every animation finishes cleanly.
 
-Budget: a full board of 32 pieces under 350,000 triangles; no textures over 512 px. Model files
+Budget: a full board of 32 pieces under 350,000 triangles (under 170,000 for the `lite/` copies loaded on Low quality); no textures over 512 px. Model files
 (glTF/GLB) must have a licence that allows use on a public website and in a public repo (CC0 is
 easiest: Quaternius, Kenney).
 
