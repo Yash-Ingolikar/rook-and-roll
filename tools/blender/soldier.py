@@ -20,18 +20,7 @@ CLOTH = C.material("tabard", (0.85, 0.82, 0.72), rough=0.8)                 # si
 arm, meshes = C.character("Male_Peasant", keep_hands=True)
 clothes = [m for m in meshes if m.name != "skin"]
 
-src = meshes
-P = lambda b, t=0.0: C.bone_point(arm, b, t)
-torso = lambda p: abs(p.x) < 0.2
-C.shell(arm, "breastplate", "spine_03", P("spine_01"), P("neck_01"), src, t0=0.42, t1=0.97, maxr=0.3, keep=torso, gap=0.02, mat=STEEL, rings=12, segs=40)
-C.shell(arm, "plackart", "spine_01", P("spine_01"), P("neck_01"), src, t0=0.0, t1=0.5, maxr=0.3, keep=torso, gap=0.03, mat=STEEL, rings=6, segs=40)
-hip = P("pelvis")
-C.shell(arm, "fauld", "pelvis", hip + Vector((0, 0, 0.12)), hip + Vector((0, 0, -0.08)), src, maxr=0.3, keep=lambda p: abs(p.x) < 0.25, gap=0.015, flare=0.06, mat=DARK, rings=5, segs=40)
-for s in ("l", "r"):
-    C.shell(arm, f"rerebrace_{s}", f"upperarm_{s}", P(f"upperarm_{s}"), P(f"upperarm_{s}", 1), src, t0=-0.05, t1=0.75, maxr=0.11, gap=0.02, flare=0.15, mat=STEEL)
-    C.shell(arm, f"vambrace_{s}", f"lowerarm_{s}", P(f"lowerarm_{s}"), P(f"lowerarm_{s}", 1), src, t0=0.2, t1=0.9, maxr=0.09, gap=0.012, flare=0.12, mat=STEEL)
-    C.shell(arm, f"cuisse_{s}", f"thigh_{s}", P(f"thigh_{s}"), P(f"thigh_{s}", 1), src, t0=0.12, t1=0.7, maxr=0.11, gap=0.008, mat=STEEL)
-    C.shell(arm, f"greave_{s}", f"calf_{s}", P(f"calf_{s}"), P(f"calf_{s}", 1), src, t0=0.05, t1=0.6, maxr=0.11, gap=0.012, flare=0.1, mat=STEEL)
+C.full_plate(arm, meshes, STEEL, DARK)
 
 # --- Helmet (kettle-style with brim, nose guard and side-colour plume) ---
 hz = C.bone_point(arm, "Head", 0.0)

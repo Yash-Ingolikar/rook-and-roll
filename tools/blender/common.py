@@ -293,7 +293,7 @@ def add_clip(arm, action):
 def ik_clip(arm, name, base, keys, length, follow="spine_03", look=None):
     """Bake a new clip: the `base` clip for the body, with the hands pulled by IK.
 
-    keys: list of (seconds, {"hand_l": (x,y,z) | None, "hand_r": ...}) with
+    keys: list of (seconds, {"hand_l"|"hand_r"|"foot_l"|"foot_r": (x,y,z) | None}) with
     positions in rest-pose world space, carried along with the `follow` bone
     (so "in front of the chest" stays in front of the chest when the base
     clip kneels or leans). None, or a missing hand, means that hand follows
@@ -306,8 +306,9 @@ def ik_clip(arm, name, base, keys, length, follow="spine_03", look=None):
     for tr in arm.animation_data.nla_tracks:
         tr.mute = True
     empties, cons = {}, {}
-    for side in ("l", "r"):
-        hand = f"hand_{side}"
+    CHAIN = {"hand_l": "lowerarm_l", "hand_r": "lowerarm_r", "foot_l": "calf_l", "foot_r": "calf_r"}
+    for side in CHAIN:
+        hand = side
         if not any(hand in k for _, k in keys):
             continue
         e = bpy.data.objects.new(f"ik_{side}", None)
@@ -321,7 +322,7 @@ def ik_clip(arm, name, base, keys, length, follow="spine_03", look=None):
         rest_parent = arm.matrix_world @ arm.data.bones[follow].matrix_local @ Matrix.Translation((0, arm.data.bones[follow].length, 0))
         e.matrix_parent_inverse = rest_parent.inverted()
         empties[side] = e
-        c = arm.pose.bones[f"lowerarm_{side}"].constraints.new("IK")
+        c = arm.pose.bones[CHAIN[side]].constraints.new("IK")
         c.target = e
         c.chain_count = 2
         cons[side] = c
@@ -329,7 +330,7 @@ def ik_clip(arm, name, base, keys, length, follow="spine_03", look=None):
     for t, k in keys:
         f = round(t * fps)
         for side, e in empties.items():
-            p = k.get(f"hand_{side}")
+            p = k.get(side)
             c = cons[side]
             if p is None:
                 c.influence = 0.0
@@ -372,6 +373,7 @@ def weight_by(obj, fn):
 def skin_to(arm, obj, fn):
     weight_by(obj, fn)
     obj.parent = arm
+    obj.matrix_parent_inverse = arm.matrix_world.inverted()
     m = obj.modifiers.new("Armature", "ARMATURE")
     m.object = arm
     return obj
@@ -452,3 +454,21 @@ def skirt(arm, name, top_z, bottom_z, prof, mat, legs=0.38, scale_xy=(1.0, 0.9),
     so.thickness = thick
     bpy.ops.object.modifier_move_up(modifier="solid")
     return o
+
+
+def full_plate(arm, src, STEEL, DARK, fauld=True):
+    """Plate armour fitted over the outfit: breastplate, plackart, fauld,
+    rerebraces, vambraces, cuisses and greaves (rigid per bone)."""
+    P = lambda b, t=0.0: bone_point(arm, b, t)
+    torso = lambda p: abs(p.x) < 0.2
+    shell(arm, "breastplate", "spine_03", P("spine_01"), P("neck_01"), src, t0=0.42, t1=0.97, maxr=0.3, keep=torso, gap=0.02, mat=STEEL, rings=12, segs=40)
+    shell(arm, "plackart", "spine_01", P("spine_01"), P("neck_01"), src, t0=0.0, t1=0.5, maxr=0.3, keep=torso, gap=0.03, mat=STEEL, rings=6, segs=40)
+    hip = P("pelvis")
+    if fauld:
+        shell(arm, "fauld", "pelvis", hip + Vector((0, 0, 0.12)), hip + Vector((0, 0, -0.08)), src, maxr=0.3, keep=lambda p: abs(p.x) < 0.25, gap=0.015, flare=0.06, mat=DARK, rings=5, segs=40)
+    for s in ("l", "r"):
+        shell(arm, f"rerebrace_{s}", f"upperarm_{s}", P(f"upperarm_{s}"), P(f"upperarm_{s}", 1), src, t0=-0.05, t1=0.75, maxr=0.11, gap=0.02, flare=0.15, mat=STEEL)
+        shell(arm, f"vambrace_{s}", f"lowerarm_{s}", P(f"lowerarm_{s}"), P(f"lowerarm_{s}", 1), src, t0=0.2, t1=0.9, maxr=0.09, gap=0.012, flare=0.12, mat=STEEL)
+        shell(arm, f"cuisse_{s}", f"thigh_{s}", P(f"thigh_{s}"), P(f"thigh_{s}", 1), src, t0=0.12, t1=0.7, maxr=0.11, gap=0.008, mat=STEEL)
+        shell(arm, f"greave_{s}", f"calf_{s}", P(f"calf_{s}"), P(f"calf_{s}", 1), src, t0=0.05, t1=0.6, maxr=0.11, gap=0.012, flare=0.1, mat=STEEL)
+
