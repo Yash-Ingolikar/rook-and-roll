@@ -10,6 +10,7 @@ const srv = http.createServer((q, r) => { const p = path.join(root, decodeURICom
   pg.on('console', m => console.log('console', m.text())); pg.on('pageerror', e => console.log('ERR', e.message));
   await pg.goto('http://localhost:8765/index.html');
   await pg.waitForFunction(() => window.READY, null, { timeout: 120000 });
+  if (process.env.WIDE) await pg.evaluate(() => { window.WIDE = true; });
   const fps = +(process.argv[2] || 30), only = process.argv[3];
   const dur = await pg.evaluate(() => window.DURATION);
   fs.mkdirSync('/tmp/frames', { recursive: true });

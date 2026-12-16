@@ -1,3 +1,4 @@
+import { buildBattlefield } from './env.js';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
@@ -14,26 +15,17 @@ const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x1d2026);
 scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
 scene.environmentIntensity = 0.55;
-scene.fog = new THREE.Fog(0x1d2026, 12, 26);
 const camera = new THREE.PerspectiveCamera(38, W / H, 0.1, 100);
-scene.add(new THREE.HemisphereLight(0xdfe8ff, 0x3a2614, 1.1));
-const sun = new THREE.DirectionalLight(0xfff1dc, 2.6);
-sun.position.set(4, 9, 5); sun.castShadow = true;
+scene.add(new THREE.HemisphereLight(0xc8b8d8, 0x3a2614, 0.9));
+const sun = new THREE.DirectionalLight(0xffc890, 2.0);
+sun.position.set(6, 7, 3); sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
 Object.assign(sun.shadow.camera, { left: -5, right: 5, top: 5, bottom: -5 });
 sun.shadow.bias = -0.0005; scene.add(sun);
 const rim = new THREE.DirectionalLight(0x9fb8ff, 0.8); rim.position.set(-5, 4, -6); scene.add(rim);
 
-// Board: a 6x6 corner of a wooden chess board.
-const board = new THREE.Group(); scene.add(board);
-for (let x = -3; x < 3; x++) for (let z = -3; z < 3; z++) {
-  const light = (x + z) % 2 === 0;
-  const m = new THREE.Mesh(new THREE.BoxGeometry(1, 0.12, 1),
-    new THREE.MeshStandardMaterial({ color: light ? 0xd9b98c : 0x7a4a26, roughness: 0.55 }));
-  m.position.set(x + 0.5, -0.06, z + 0.5); m.receiveShadow = true; board.add(m);
-}
-const table = new THREE.Mesh(new THREE.BoxGeometry(7, 0.3, 7), new THREE.MeshStandardMaterial({ color: 0x3b2413, roughness: 0.7 }));
-table.position.y = -0.27; table.receiveShadow = true; board.add(table);
+const field = buildBattlefield(); scene.add(field.root); scene.background = field.sky;
+scene.fog = new THREE.Fog(0x6a4a3a, 14, 38);
 const sq = (x, z) => new THREE.Vector3(x + 0.5, 0, z + 0.5);
 
 // ---------- effects ----------
@@ -201,6 +193,7 @@ updates.push((t) => {
   const a = (s1 ? -0.9 : 2.0) + (s1 ? t : t - S2) * 0.06;
   camera.position.set(focus.x + Math.sin(a) * 3.4, 1.7, focus.z + Math.cos(a) * 3.4);
   camera.lookAt(focus);
+  if (window.WIDE) { camera.position.set(7, 5.5, 9); camera.lookAt(0, 0.3, 0); }
 });
 
 let T = 0;
@@ -210,7 +203,7 @@ window.step = (dt) => {
   for (const e of events) if (!e.done && T >= e[0]) { e.done = true; e[1](); }
   for (const u of updates) u(T, dt);
   for (const s of [pB, pW]) s.mixer.update(dt);
-  stepParticles(dt);
+  stepParticles(dt); field.update(T);
   renderer.render(scene, camera);
 };
 window.frame = () => renderer.domElement.toDataURL('image/jpeg', 0.9);
