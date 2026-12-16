@@ -8,6 +8,9 @@ import type { BoardTheme } from '../settings';
 import type { BoardProps } from '../components/Board';
 import { squareToWorld } from './coords';
 
+/** The dark edge round each move hint. */
+const HINT_RIM = '#1c1d22';
+
 /** "rgba(r, g, b, a)" or "#hex" → a colour and opacity three.js understands. */
 export function splitColor(css: string): { color: string; opacity: number } {
   const m = css.match(/rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*(?:,\s*([\d.]+))?\s*\)/);
@@ -73,11 +76,18 @@ export function Highlights({
         .map((s) => (
           <Ring key={`m${s}`} square={s} color={GREEN} inner={0.4} outer={0.46} y={0.007} />
         ))}
+      {/* Move hints: a light mark on a dark rim, so they show on light and dark squares alike. */}
       {[...targets].map(([s, capture]) =>
         capture ? (
-          <Ring key={`h${s}`} square={s} color={hint.color} opacity={Math.min(1, hint.opacity * 2)} inner={0.38} outer={0.47} y={0.008} />
+          <group key={`h${s}`}>
+            <Ring square={s} color={HINT_RIM} opacity={0.7} inner={0.36} outer={0.48} y={0.0075} />
+            <Ring square={s} color={hint.color} inner={0.385} outer={0.455} y={0.0085} />
+          </group>
         ) : (
-          <Ring key={`h${s}`} square={s} color={hint.color} opacity={Math.min(1, hint.opacity * 2)} inner={0} outer={0.15} y={0.008} />
+          <group key={`h${s}`}>
+            <Ring square={s} color={HINT_RIM} opacity={0.7} inner={0} outer={0.19} y={0.0075} />
+            <Ring square={s} color={hint.color} inner={0} outer={0.14} y={0.0085} />
+          </group>
         ),
       )}
       {dangerSquares.map((s) => {
